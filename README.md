@@ -17,10 +17,13 @@ The full product and engineering plan lives outside this repo at
 |---|---|
 | 1. Tenancy + RLS, asset/location trees, external_id, users, UoM | **done**, 12/12 acceptance tests passing |
 | 2. Audit chain + chainer + checkpoints | **done** (SQL layer), 8 chain + 4 tamper tests passing |
+| 3. Canonicalisation (KCF v1) + `canon-conformance.json` | **done**, 41 cases green in **both** PostgreSQL and .NET |
 | 2b. `keel verify` CLI + Ed25519 checkpoint signing | not started |
-| 3. Canonicalisation + `canon-conformance.json` | not started |
 | 4. KeelExpr + `expr-conformance.json` | not started |
 | 5–16 | not started |
+
+Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
+database first).
 
 ---
 
@@ -133,6 +136,27 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Keel Canonical Form
+
+Signatures and the audit chain commit to a byte sequence, and four
+implementations must agree on it: PostgreSQL, .NET, Dart, and a standalone
+verifier an inspector runs from a USB stick on an air-gapped laptop. KCF is
+specified in `spec/canonicalisation.md`; `spec/canon-conformance.json` is the
+contract, executed by **both** the SQL suite and the .NET suite.
+
+RFC 8785 (JCS) was evaluated and rejected on one point: it serialises numbers
+via ECMAScript `Number::toString`, i.e. IEEE-754 double. Keel's values come
+from PostgreSQL `numeric` columns, and a totaliser reading or mass balance can
+exceed a double's 15–17 significant digits. Routing those through a double is
+silent data corruption inside the mechanism meant to prove data was not
+corrupted. KCF keeps JCS's structure and substitutes exact decimal.
+
+Changing an existing expectation in the fixture is a **KCF version bump**,
+never an edit — `test-all.ps1` fails the build if regeneration alters the
+committed fixture. Records signed under a given `canon_version` must remain
+verifiable under that version for their whole retention period, which for GMP
+batch records can be decades.
 
 ---
 

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Keel.Canonical/Keel.Canonical.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Keel.Canonical.Tests/Keel.Canonical.Tests.csproj" />
+  </Folder>
+</Solution>

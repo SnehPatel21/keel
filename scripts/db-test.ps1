@@ -13,6 +13,13 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $testDir  = Join-Path $repoRoot 'db\tests'
 
+# Passed to every test file as :fixture. Forward slashes so psql's \copy does
+# not treat backslashes as escapes.
+$canonFixture = (Join-Path $repoRoot 'spec\canon-conformance.csv') -replace '\\', '/'
+if (-not (Test-Path $canonFixture)) {
+    throw "Missing $canonFixture - regenerate with: python spec\tools\gen_canon_fixture.py"
+}
+
 $TENANT_A = '00000000-0000-7000-8000-00000000000a'
 $TENANT_B = '00000000-0000-7000-8000-00000000000b'
 $ACTOR    = '00000000-0000-7000-8000-0000000000ff'
@@ -29,6 +36,16 @@ on conflict (id) do nothing;
        -v ON_ERROR_STOP=1 -X -q -c $seed
 if ($LASTEXITCODE -ne 0) { throw "Seeding fixture tenants failed (exit $LASTEXITCODE)" }
 
+# --- load the KCF conformance fixture --------------------------------------
+# Done here rather than inside the test file: \copy is a psql meta-command and
+# does not interpolate :'variables', so the path cannot be passed to it.
+$env:PGPASSWORD = 'keel_dev_only_pw'
+& psql -h $env:PGHOST -p $env:PGPORT -U 'keel_app' -d $env:PGDATABASE -X -q `
+       -v ON_ERROR_STOP=1 `
+       -c 'delete from keel.kcf_conformance;' `
+       -c "\copy keel.kcf_conformance (name, input, expected, expected_sha256) from '$canonFixture' with (format csv)"
+if ($LASTEXITCODE -ne 0) { throw "Loading the KCF conformance fixture failed (exit $LASTEXITCODE)" }
+
 # --- run each test file ---------------------------------------------------
 # Files named *_asroot.sql run as the superuser. That is reserved for tests
 # that must simulate a privileged operator attacking the data directly (see
@@ -44,7 +61,7 @@ foreach ($f in (Get-ChildItem $testDir -Filter '*.sql' | Sort-Object Name)) {
 
     Write-Host "`n===== $($f.Name)$tag =====" -ForegroundColor Cyan
     & psql -h $env:PGHOST -p $env:PGPORT -U $role -d $env:PGDATABASE `
-           -v ON_ERROR_STOP=1 -X -q -f $f.FullName
+           -v ON_ERROR_STOP=1 -v fixture=$canonFixture -X -q -f $f.FullName
     if ($LASTEXITCODE -ne 0) {
         Write-Host "FAILED: $($f.Name) (exit $LASTEXITCODE)" -ForegroundColor Red
         $failed++

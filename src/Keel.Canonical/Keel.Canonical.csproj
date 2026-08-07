@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NormalizeNumber is internal: it is an implementation detail of the
+         canonical form, not API. The tests exercise it directly because
+         number normalisation is where a conforming implementation is most
+         likely to go subtly wrong. -->
+    <InternalsVisibleTo Include="Keel.Canonical.Tests" />
+  </ItemGroup>
+
+</Project>

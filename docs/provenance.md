@@ -65,8 +65,19 @@ Append to this file as you go. Ten minutes a week.
 | A plpgsql `record` loop variable cannot be passed to a function taking a composite table type; `%rowtype` is required | PostgreSQL plpgsql typing. Found by test A5. |
 | `sha256(bytea)` is built into `pg_catalog` (PG11+); pgcrypto's `digest()` lives in `public` and is therefore invisible to a SECURITY DEFINER function with a pinned `search_path` | PostgreSQL cryptographic functions. Found when the chainer failed with "function digest(bytea, unknown) does not exist". |
 
+## 2026-08-08 — Keel Canonical Form v1 (build-order item 3)
+
+| Decision | Public source |
+|---|---|
+| A single specified canonical form for anything hashed or signed | 21 CFR 11.70 requires signatures be linked to records so they cannot be excised or transferred; that linkage is a hash over a defined byte sequence, which must be reproducible. https://www.law.cornell.edu/cfr/text/21/11.70 |
+| **Rejected RFC 8785 (JCS)** because it serialises numbers as IEEE-754 double via ECMAScript `Number::toString` | RFC 8785 §3.2.2.3. https://datatracker.ietf.org/doc/html/rfc8785 — Keel values originate in PostgreSQL `numeric` (arbitrary precision), so a double round-trip is lossy. KCF keeps JCS's structure and substitutes exact decimal. |
+| Object keys sorted by raw UTF-8 bytes, not UTF-16 code units | Engineering, with a compliance consequence: UTF-8 byte order is `memcmp` in every language and matches PostgreSQL `COLLATE "C"`. JCS's UTF-16 ordering requires surrogate-aware comparison and gives a *different* order for astral-plane keys — see the `KeyOrderIsByUtf8BytesNotUtf16CodeUnits` test. |
+| `canon_version` recorded on every hashed/signed record; verification uses the version on the record | 21 CFR 11.10(c) requires accurate retrieval throughout the retention period; EU GMP Chapter 4 retention for batch records is ≥1 year past expiry or 5 years past certification. A canonical form must therefore stay supported for decades. |
+| Two independent implementations (PostgreSQL + .NET) both run the same fixture | 21 CFR 11.10(b) requires accurate and complete copies in human-readable **and** electronic form suitable for agency inspection; the offline verifier cannot depend on the database that produced the records. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
-| `audit_digest_input()` renders `old_val`/`new_val` with `jsonb::text`, which is deterministic **within** PostgreSQL but not yet proven to match an RFC 8785 (JCS) implementation in .NET/Dart | The standalone offline verifier shipped in the Inspection Export cannot claim independence from the database until a conformance fixture pins this pairing. Build-order item 3. Until then, chain verification runs in-database. |
+| Dart implementation of KCF | Mobile offline signing (build-order item 9). The fixture already exists; only the implementation is missing. |
+| `keel verify` CLI + Ed25519 checkpoint signing | Checkpoints are cut and stored but not yet signed. Build-order item 2b. |
