@@ -1,0 +1,24 @@
+# Normalise to LF in the repository and on checkout.
+#
+# This is not cosmetic. spec/canon-conformance.* is a byte-level contract that
+# gen_canon_fixture.py writes with LF. If git checked it out with CRLF, the
+# drift guard in scripts/test-all.ps1 would fail on every fresh clone, and the
+# CSV projection psql \copy reads would differ from the JSON the .NET tests
+# read.
+* text=auto eol=lf
+
+# Belt and braces: never touch the conformance fixtures at all.
+spec/canon-conformance.json  -text
+spec/canon-conformance.csv   -text
+
+# Windows-only tooling that some editors and shells prefer with CRLF.
+*.ps1   text eol=crlf
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+
+# Never diff or normalise these.
+*.png   binary
+*.jpg   binary
+*.pdf   binary
+*.zip   binary
+*.pfx   binary
