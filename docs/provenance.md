@@ -75,9 +75,29 @@ Append to this file as you go. Ten minutes a week.
 | `canon_version` recorded on every hashed/signed record; verification uses the version on the record | 21 CFR 11.10(c) requires accurate retrieval throughout the retention period; EU GMP Chapter 4 retention for batch records is ≥1 year past expiry or 5 years past certification. A canonical form must therefore stay supported for decades. |
 | Two independent implementations (PostgreSQL + .NET) both run the same fixture | 21 CFR 11.10(b) requires accurate and complete copies in human-readable **and** electronic form suitable for agency inspection; the offline verifier cannot depend on the database that produced the records. |
 
+## 2026-08-08 — Checkpoint signing and verification (build-order item 2b)
+
+| Decision | Public source |
+|---|---|
+| **ECDSA P-256 / SHA-256 instead of the plan's Ed25519** | Deliberate deviation. (a) Native to .NET, so the air-gapped artifact carries no crypto dependency; (b) FIPS 186-4/186-5 approved with mature HSM/PKCS#11/Key Vault/KMS support, which regulated security reviews ask for and where EdDSA still lags; (c) decisive — report signing is committed to **PAdES B-T**, which requires X.509 and where real PDF validators support RSA/ECDSA. https://pdfa.org/datalogics-adds-support-for-pades-b-t-digital-signatures-to-adobe-pdf-library-sdk/ |
+| `signature_alg` recorded per signature | Crypto agility over a retention period measured in decades. An algorithm sound in 2026 may be deprecated well before those records leave retention, and old signatures must stay verifiable. |
+| `signed_statement` stored verbatim alongside the signature | 21 CFR 11.10(b) requires accurate and complete copies suitable for inspection. An offline verifier must check the signature against the exact bytes signed, not against a statement rebuilt from columns it has to trust. The agreement between the two is then a separate, explicit check. |
+| Private key must live outside the database host | 21 CFR 11.10(a) — the ability to discern altered records. If the database can produce a checkpoint signature, a checkpoint proves nothing against an operator who controls the database. |
+| Verification requires **three** checks: chain, signed head hash, signature | See engineering note below — the head-hash check closes a real hole. |
+
+### Engineering notes (not compliance-derived)
+
+| Note | Source |
+|---|---|
+| The hash chain alone does NOT catch an attacker who edits an event and recomputes every hash forward: the chain becomes internally consistent and `verify_audit_chain()` returns OK. Only comparing the actual chain head against the head the signature committed to detects it. | Found while running the CLI end-to-end in step 5 and reasoning about what a determined attacker would do next. Now covered by `scripts/cli-e2e.ps1` step 5b, which performs the attack. |
+| `sum()` over `bigint` returns `numeric` in PostgreSQL, surfacing as `decimal` in Npgsql | Cast to `::bigint` in the query. |
+| Committing an Npgsql transaction while a `DataReader` is still open throws "a command is already in progress" | Early returns must happen after the reader's scope closes. |
+| .NET 10 has **no** standalone Ed25519; `Ed25519` appears in `System.Security.Cryptography` only inside post-quantum hybrid names such as `MLDsa44WithEd25519` | Probed the 10.0.10 reference assembly directly rather than assuming. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
 | Dart implementation of KCF | Mobile offline signing (build-order item 9). The fixture already exists; only the implementation is missing. |
-| `keel verify` CLI + Ed25519 checkpoint signing | Checkpoints are cut and stored but not yet signed. Build-order item 2b. |
+| Multi-tenant checkpoint scheduling | `keel checkpoint` currently takes one `--tenant`. Enumerating tenants needs a role that can read across them; deferred until the background-job host exists. |
+| HSM / key vault signing backend | `keygen` produces an exportable development key. Production signing must move behind PKCS#11 or a key vault before any customer data is signed. |

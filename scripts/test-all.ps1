@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $failed   = 0
 
-Write-Host "`n########## 1/3  regenerate conformance fixture ##########" -ForegroundColor Magenta
+Write-Host "`n########## 1/4  regenerate conformance fixture ##########" -ForegroundColor Magenta
 python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'fixture generation FAILED' -ForegroundColor Red; $failed++ }
 
@@ -34,7 +34,7 @@ if ($drifted) {
     $failed++
 }
 
-Write-Host "`n########## 2/3  database suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 2/4  database suite ##########" -ForegroundColor Magenta
 if ($Recreate) {
     & (Join-Path $PSScriptRoot 'db-migrate.ps1') -Recreate
 } else {
@@ -45,11 +45,17 @@ if ($LASTEXITCODE -ne 0) { $failed++ }
 & (Join-Path $PSScriptRoot 'db-test.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 3/3  .NET suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3/4  .NET suite ##########" -ForegroundColor Magenta
 Push-Location $repoRoot
 dotnet test --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
+dotnet build src/Keel.Cli --nologo -v q
+if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
+
+Write-Host "`n########## 4/4  CLI end-to-end ##########" -ForegroundColor Magenta
+& (Join-Path $PSScriptRoot 'cli-e2e.ps1')
+if ($LASTEXITCODE -ne 0) { $failed++ }
 
 Write-Host ''
 if ($failed -gt 0) {

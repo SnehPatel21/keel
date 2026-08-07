@@ -18,7 +18,7 @@ The full product and engineering plan lives outside this repo at
 | 1. Tenancy + RLS, asset/location trees, external_id, users, UoM | **done**, 12/12 acceptance tests passing |
 | 2. Audit chain + chainer + checkpoints | **done** (SQL layer), 8 chain + 4 tamper tests passing |
 | 3. Canonicalisation (KCF v1) + `canon-conformance.json` | **done**, 41 cases green in **both** PostgreSQL and .NET |
-| 2b. `keel verify` CLI + Ed25519 checkpoint signing | not started |
+| 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
 | 4. KeelExpr + `expr-conformance.json` | not started |
 | 5–16 | not started |
 
@@ -136,6 +136,33 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Checkpoint signing and `keel verify`
+
+```powershell
+keel keygen     --out DIR
+keel checkpoint --tenant UUID --key PRIVATE.pem
+keel verify     --tenant UUID --pubkey PUBLIC.pem     # exit 0 intact, 3 tampered
+```
+
+Signing uses **ECDSA P-256 / SHA-256**, a deliberate deviation from the plan's
+Ed25519. It is native to .NET (no crypto dependency in the air-gapped
+artifact), FIPS 186-4/186-5 approved with mature HSM and key-vault support,
+and — decisively — report signing is committed to PAdES B-T, which needs X.509
+and where Ed25519 is poorly supported by real validators. One PKI story
+instead of two. The algorithm is recorded on every signature, so migrating
+later does not invalidate anything already signed.
+
+Verification is three independent checks, and it takes all three:
+
+1. **The hash chain** catches an edited event.
+2. **The signed head hash** catches an attacker who edits an event *and
+   recomputes every hash forward*. That chain is internally consistent again
+   and `verify_audit_chain()` reports OK — the only thing that betrays it is
+   that the chain now ends on a different head than the signature committed
+   to. Step 5b of `scripts/cli-e2e.ps1` performs exactly this attack.
+3. **The signature itself** catches a forged checkpoint, which is why the
+   private key must live somewhere the database host cannot read.
 
 ## Keel Canonical Form
 

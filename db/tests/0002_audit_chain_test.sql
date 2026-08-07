@@ -201,9 +201,16 @@ begin
     raise notice 'PASS A7: checkpoint covers ordinals %-% (% events)',
                  c.from_ordinal, c.to_ordinal, c.event_count;
 
-    -- Simulate the signing service, then prove it becomes immutable.
+    -- Simulate the signing service, then prove the row becomes immutable.
+    -- All five signature columns must be written together: 0009 makes them
+    -- all-or-nothing, so a signature can never exist without the algorithm
+    -- and the exact statement it covers.
     update keel.audit_checkpoint
-       set signature = '\xdeadbeef'::bytea, signing_key_id = 'dev-key-1', signed_at = now()
+       set signature        = '\xdeadbeef'::bytea,
+           signature_alg    = 'ECDSA-P256-SHA256',
+           signing_key_id   = 'fixture-not-a-real-key',
+           signed_statement = keel.checkpoint_statement(keel.audit_checkpoint.*),
+           signed_at        = now()
      where id = c.id;
 
     begin

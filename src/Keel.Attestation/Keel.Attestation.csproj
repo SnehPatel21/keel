@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- FormatTimestamp is internal: the microsecond-vs-ticks distinction is
+         an implementation detail, but it is precisely where a mismatch with
+         PostgreSQL would silently invalidate every signature, so it is tested
+         directly. -->
+    <InternalsVisibleTo Include="Keel.Attestation.Tests" />
+  </ItemGroup>
+
+</Project>
