@@ -1,0 +1,53 @@
+# Runs the SQL acceptance tests.
+#
+# Seeding runs as the migrator (superuser). The tests themselves run as
+# keel_app, because a superuser bypasses RLS and a tenant-isolation test that
+# passes as postgres proves nothing at all.
+
+[CmdletBinding()]
+param()
+
+. (Join-Path $PSScriptRoot 'dev-env.ps1')
+$ErrorActionPreference = 'Continue'
+
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$testDir  = Join-Path $repoRoot 'db\tests'
+
+$TENANT_A = '00000000-0000-7000-8000-00000000000a'
+$TENANT_B = '00000000-0000-7000-8000-00000000000b'
+$ACTOR    = '00000000-0000-7000-8000-0000000000ff'
+
+# --- seed the two fixture tenants as the migrator -------------------------
+$seed = @"
+insert into keel.tenant (id, code, name, default_tz_id, created_by)
+values ('$TENANT_A','FIXTURE_A','Fixture Tenant A','Asia/Kolkata','$ACTOR'),
+       ('$TENANT_B','FIXTURE_B','Fixture Tenant B','UTC','$ACTOR')
+on conflict (id) do nothing;
+"@
+
+& psql -h $env:PGHOST -p $env:PGPORT -U $env:PGUSER -d $env:PGDATABASE `
+       -v ON_ERROR_STOP=1 -X -q -c $seed
+if ($LASTEXITCODE -ne 0) { throw "Seeding fixture tenants failed (exit $LASTEXITCODE)" }
+
+# --- run each test file as keel_app ---------------------------------------
+$env:PGPASSWORD = 'keel_dev_only_pw'
+$failed = 0
+
+foreach ($f in (Get-ChildItem $testDir -Filter '*.sql' | Sort-Object Name)) {
+    Write-Host "`n===== $($f.Name) =====" -ForegroundColor Cyan
+    & psql -h $env:PGHOST -p $env:PGPORT -U 'keel_app' -d $env:PGDATABASE `
+           -v ON_ERROR_STOP=1 -X -q -f $f.FullName
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "FAILED: $($f.Name) (exit $LASTEXITCODE)" -ForegroundColor Red
+        $failed++
+    }
+}
+
+# restore migrator password for subsequent tooling in this session
+$env:PGPASSWORD = 'keel_dev_only_pw'
+
+if ($failed -gt 0) {
+    Write-Host "`n$failed test file(s) failed." -ForegroundColor Red
+    exit 1
+}
+Write-Host "`nAll SQL acceptance tests passed." -ForegroundColor Green

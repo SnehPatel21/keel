@@ -1,0 +1,54 @@
+# Build output
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+
+# .NET
+project.lock.json
+artifacts/
+
+# Node / frontend
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+
+# Local database cluster (never commit a data directory)
+.pgdata/
+*.pgdata/
+
+# Secrets and local overrides.
+# Note: scripts/dev-env.ps1 IS committed and contains a localhost-only dev
+# password. That is deliberate and documented; it must never be reused for a
+# deployed environment.
+.env
+.env.local
+*.local.json
+appsettings.Development.local.json
+*.pfx
+*.p12
+*.key
+!spec/**/*.key.example
+
+# Report renderer scratch
+report/**/out/
+*.pdf.tmp
+
+# Editor
+.vs/
+.idea/
+*.swp
+.DS_Store
+
+# Logs
+*.log
