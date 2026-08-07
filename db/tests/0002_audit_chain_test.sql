@@ -13,6 +13,12 @@ begin
     end if;
 end $$;
 
+-- Most blocks below roll back, but A5 and A8 must COMMIT so that the chainer
+-- and the tamper suite have durable events to work on. Their asset codes are
+-- therefore tagged per run, so the suite is re-runnable against an existing
+-- database rather than only against a freshly recreated one.
+select set_config('app.runtag', to_char(clock_timestamp(), 'YYYYMMDDHH24MISSUS'), false);
+
 -- ---------------------------------------------------------------------
 \echo ''
 \echo '--- A1: an INSERT produces a CREATE audit event ---'
@@ -127,7 +133,8 @@ set local app.actor_id  = :ACTOR;
 set local app.actor_printed_name = 'Priya Nair';
 
 insert into keel.asset (tenant_id, level_role, code, name, created_by)
-select :TENANT, 'WORK_UNIT', 'CHAIN-' || g, 'Chain ' || g, :ACTOR
+select :TENANT, 'WORK_UNIT',
+       'CHAIN-' || current_setting('app.runtag') || '-' || g, 'Chain ' || g, :ACTOR
 from generate_series(1, 12) g;
 commit;
 
@@ -215,7 +222,8 @@ set local app.tenant_id = :TENANT;
 set local app.actor_id  = :ACTOR;
 set local app.actor_printed_name = 'Priya Nair';
 insert into keel.asset (tenant_id, level_role, code, name, created_by)
-values (:TENANT, 'WORK_UNIT', 'CHAIN-NEXT', 'Next', :ACTOR);
+values (:TENANT, 'WORK_UNIT',
+        'CHAIN-NEXT-' || current_setting('app.runtag'), 'Next', :ACTOR);
 commit;
 
 select sum(chained) as newly_chained from keel.chain_audit_events();
