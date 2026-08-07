@@ -41,6 +41,9 @@ commit;
 begin;
 set local app.tenant_id = '00000000-0000-7000-8000-00000000000a';
 set local app.actor_id  = '00000000-0000-7000-8000-0000000000ff';
+-- Required from 0007 onward: audit capture refuses unattributable writes.
+set local app.actor_printed_name = 'Test Harness';
+set local app.actor_role         = 'TEST';
 
 \echo ''
 \echo '--- T2: tenant A sees exactly its own tenant row ---'
@@ -216,6 +219,8 @@ rollback;
 -- behind to clean up. (Cleanup by DELETE is impossible by design: see T7.)
 begin;
 set local app.tenant_id = '00000000-0000-7000-8000-00000000000a';
+set local app.actor_id  = '00000000-0000-7000-8000-0000000000ff';
+set local app.actor_printed_name = 'Test Harness';
 insert into keel.asset (tenant_id, level_role, code, name, created_by)
 values ('00000000-0000-7000-8000-00000000000a','SITE','SECRET-A','Tenant A Secret Site',
         '00000000-0000-7000-8000-0000000000ff');

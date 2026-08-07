@@ -41,6 +41,20 @@ Append to this file as you go. Ten minutes a week.
 | `si_factor` / `si_offset` on units, with dimension-safe conversion | Not from a single source; motivated by ISO 55013 guidance on data quality requirements for asset data. https://www.assetdynamics.co.nz/news-articles/new-iso-55013-standard |
 | SQL-first migrations rather than generated ORM migrations | GAMP 5 2nd Ed / FDA Computer Software Assurance final guidance (24 Sep 2025): the validation package must contain human-reviewable evidence of what the system is. https://www.fda.gov/regulatory-information/search-fda-guidance-documents/computer-software-assurance-production-and-quality-system-software |
 
+## 2026-08-08 — Audit chain (build-order item 2)
+
+| Decision | Public source |
+|---|---|
+| Append-only audit trail; app role holds INSERT + SELECT only; UPDATE restricted to write-once chain columns; DELETE impossible | 21 CFR 11.10(e): "Record changes shall not obscure previously recorded information." https://www.law.cornell.edu/cfr/text/21/11.10 |
+| No configuration flag to disable auditing | 2025 draft revision of EU GMP Annex 11 reportedly states the audit trail cannot be deactivated, including by an administrator. Note: analysis is secondary (ECA Academy); the official draft PDF was not retrieved. https://www.gmp-compliance.org/gmp-news/annex-11-draft-first-analysis |
+| Reason for change captured (`reason_code` + `reason_text`) | EU GMP Annex 11 cl.9: the reason for changing or deleting GMP-relevant data should be documented. https://health.ec.europa.eu/system/files/2016-11/annex11_01-2011_en_0.pdf |
+| One audit event **per changed field**, carrying both old and new values | 21 CFR 11.10(e) requires changes not obscure prior information; regulators expect field-level granularity with old and new values. A single row-level blob satisfies the letter and fails the intent. |
+| SHA-256 hash chain with per-tenant dense `chain_ordinal`, plus signed checkpoints to WORM storage | 21 CFR 11.10(a): validation must ensure "the ability to discern invalid or altered records". Hash chaining as the accepted tamper-evidence technique: https://intuitionlabs.ai/articles/audit-trails-21-cfr-part-11-annex-11-compliance · S3 Object Lock Compliance Mode for the WORM anchor (Ceph RGW / MinIO on-prem). |
+| Hash computed asynchronously by a chainer job, not in the INSERT trigger | Engineering: inline chaining serialises all audit writes per tenant behind a read of the previous hash. Not compliance-derived. |
+| Writes refused when `app.actor_id` is unset | ALCOA "Attributable" (MHRA GXP Data Integrity Guidance Rev 1, 2018; PIC/S PI 041-1). Attribution cannot be reconstructed after the fact. https://www.gov.uk/government/publications/guidance-on-gxp-data-integrity |
+| `occurred_at_utc` defaults to `clock_timestamp()`, not `now()` | ALCOA "Consistent" — `now()` is the transaction start, so every event in a transaction would share a timestamp and intra-transaction ordering evidence would be lost. |
+| Checkpoints signed outside the database with a key the database never holds | 21 CFR 11.30 (open systems) — digital signature standards to ensure record authenticity and integrity. Separation of duties: a DBA who can alter data still cannot forge a checkpoint. |
+
 ### Engineering notes (not compliance-derived)
 
 | Note | Source |
@@ -48,3 +62,11 @@ Append to this file as you go. Ten minutes a week.
 | `AFTER UPDATE OF <col>` fires on columns named in the statement's SET list, not on values changed by a BEFORE trigger | PostgreSQL trigger semantics; discovered by test T5 in `db/tests/0001_foundation_test.sql`. |
 | An AFTER row trigger's `WHEN` clause evaluates at `pg_trigger_depth() = 0` at top level, not 1 | PostgreSQL: the WHEN condition is evaluated just after the row operation, before the trigger function is entered. Discovered by test T5. |
 | Windows PowerShell 5.1 wraps native-command stderr in `NativeCommandError` on any redirection | Documented 5.1 behaviour; affects `scripts/db-migrate.ps1`. |
+| A plpgsql `record` loop variable cannot be passed to a function taking a composite table type; `%rowtype` is required | PostgreSQL plpgsql typing. Found by test A5. |
+| `sha256(bytea)` is built into `pg_catalog` (PG11+); pgcrypto's `digest()` lives in `public` and is therefore invisible to a SECURITY DEFINER function with a pinned `search_path` | PostgreSQL cryptographic functions. Found when the chainer failed with "function digest(bytea, unknown) does not exist". |
+
+### Open items
+
+| Item | Blocking what |
+|---|---|
+| `audit_digest_input()` renders `old_val`/`new_val` with `jsonb::text`, which is deterministic **within** PostgreSQL but not yet proven to match an RFC 8785 (JCS) implementation in .NET/Dart | The standalone offline verifier shipped in the Inspection Export cannot claim independence from the database until a conformance fixture pins this pairing. Build-order item 3. Until then, chain verification runs in-database. |

@@ -16,7 +16,8 @@ The full product and engineering plan lives outside this repo at
 | Build-order item | State |
 |---|---|
 | 1. Tenancy + RLS, asset/location trees, external_id, users, UoM | **done**, 12/12 acceptance tests passing |
-| 2. Audit chain + chainer job + checkpoints + `keel verify` | not started |
+| 2. Audit chain + chainer + checkpoints | **done** (SQL layer), 8 chain + 4 tamper tests passing |
+| 2b. `keel verify` CLI + Ed25519 checkpoint signing | not started |
 | 3. Canonicalisation + `canon-conformance.json` | not started |
 | 4. KeelExpr + `expr-conformance.json` | not started |
 | 5–16 | not started |
@@ -101,6 +102,37 @@ The migration runner additionally fails the build if **any** table with a
 `tenant_id` column lacks RLS enabled, FORCED, and a policy — see
 `keel.assert_rls_complete()`. A gap there is a cross-tenant data breach, not a
 warning.
+
+Test files named `*_asroot.sql` are the one exception to rule 2: they run as a
+superuser because they simulate a hostile privileged operator attacking the
+audit trail directly. See `db/tests/0003_audit_tamper_asroot.sql`.
+
+## The audit trail
+
+`keel.audit_event` is append-only. The application role holds INSERT and SELECT
+only; UPDATE is permitted solely to write the three chain columns exactly once,
+and DELETE is impossible. There is deliberately **no configuration flag to
+disable auditing** — the 2025 draft revision of EU GMP Annex 11 states the
+audit trail cannot be disabled even by an administrator, so there is nothing
+to turn off.
+
+Hashes are not computed inline. Doing so would force every writer to read the
+previous row's hash under a lock, serialising all audit writes per tenant.
+Instead rows land unchained and `keel.chain_audit_events()` walks them in `seq`
+order assigning a **dense** `chain_ordinal`. Density is by construction, so
+gaps in the underlying identity column (from rolled-back transactions) never
+resemble tampering.
+
+The claim this design supports is 21 CFR 11.10(a) — "the ability to discern
+invalid or altered records". **Detection, not prevention.** Grants stop the
+application; only the chain catches someone with direct database access. The
+tamper tests prove all three cases: content rewrite, deletion, and a forgery
+that recomputes its own hash (which surfaces one link later, because every
+later event commits to it through `prev_hash`).
+
+Writes must be attributable. If `app.actor_id` is unset the write is refused
+rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
+retrospectively, so an unattributable change must not be allowed to exist.
 
 ---
 

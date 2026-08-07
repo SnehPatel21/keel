@@ -29,13 +29,21 @@ on conflict (id) do nothing;
        -v ON_ERROR_STOP=1 -X -q -c $seed
 if ($LASTEXITCODE -ne 0) { throw "Seeding fixture tenants failed (exit $LASTEXITCODE)" }
 
-# --- run each test file as keel_app ---------------------------------------
+# --- run each test file ---------------------------------------------------
+# Files named *_asroot.sql run as the superuser. That is reserved for tests
+# that must simulate a privileged operator attacking the data directly (see
+# db/tests/0003). Everything else runs as keel_app, because a superuser
+# bypasses RLS and would make isolation tests meaningless.
 $env:PGPASSWORD = 'keel_dev_only_pw'
 $failed = 0
 
 foreach ($f in (Get-ChildItem $testDir -Filter '*.sql' | Sort-Object Name)) {
-    Write-Host "`n===== $($f.Name) =====" -ForegroundColor Cyan
-    & psql -h $env:PGHOST -p $env:PGPORT -U 'keel_app' -d $env:PGDATABASE `
+    $asRoot = $f.BaseName -like '*_asroot'
+    $role   = if ($asRoot) { $env:PGUSER } else { 'keel_app' }
+    $tag    = if ($asRoot) { ' [superuser]' } else { '' }
+
+    Write-Host "`n===== $($f.Name)$tag =====" -ForegroundColor Cyan
+    & psql -h $env:PGHOST -p $env:PGPORT -U $role -d $env:PGDATABASE `
            -v ON_ERROR_STOP=1 -X -q -f $f.FullName
     if ($LASTEXITCODE -ne 0) {
         Write-Host "FAILED: $($f.Name) (exit $LASTEXITCODE)" -ForegroundColor Red
