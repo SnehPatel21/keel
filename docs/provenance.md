@@ -94,10 +94,22 @@ Append to this file as you go. Ten minutes a week.
 | Committing an Npgsql transaction while a `DataReader` is still open throws "a command is already in progress" | Early returns must happen after the reader's scope closes. |
 | .NET 10 has **no** standalone Ed25519; `Ed25519` appears in `System.Security.Cryptography` only inside post-quantum hybrid names such as `MLDsa44WithEd25519` | Probed the 10.0.10 reference assembly directly rather than assuming. |
 
+## 2026-08-08 — KeelExpr v1 (build-order item 4)
+
+| Decision | Public source |
+|---|---|
+| Expression rules evaluated server-side, not only in the UI | 21 CFR 11.10(f): operational system checks to enforce permitted sequencing of steps and events. A check enforced only client-side is not a control. https://www.law.cornell.edu/cfr/text/21/11.10 |
+| Three-valued logic; null is distinct from zero and from false | ALCOA "Complete" and "Accurate" (MHRA GXP Data Integrity Guidance Rev 1, 2018; PIC/S PI 041-1). "Not recorded" is a distinct state from a recorded zero, and the plan's `not_recorded_reason_code` exists precisely because the two must never be conflated. |
+| Null coerces to **false** in a boolean context | Design decision, stated so template authors can rely on it: a `required_when` that cannot yet be evaluated must not block an operator from submitting a round. Failing open on "required" is the safe direction. |
+| No binary floating point; division rounds to a **specified** 15 dp half-away-from-zero | Same reasoning as KCF. .NET `decimal` and Dart's `decimal` package differ at their native precision limits, so the rounding rule must be in the spec rather than inherited from a runtime. |
+| `prior()` marked `RequiresServer` at compile time; entries defer as `PENDING_SERVER_VALIDATION` | ALCOA "Complete" — a validation that silently does not run offline leaves the operator believing a check occurred. Deferring openly is auditable; skipping quietly is not. |
+| Unknown parameter codes are a compile error, not null | 21 CFR 11.10(k) treats templates as controlled documents; publishing a template containing a rule that can never fire is a defect that must be caught at approval, not discovered years later. |
+| Language is total: no loops, no recursion, no I/O, regex anchored with a time budget | Availability. An operator must never be able to hang a round on a catastrophically backtracking pattern in a template. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
-| Dart implementation of KCF | Mobile offline signing (build-order item 9). The fixture already exists; only the implementation is missing. |
+| Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
 | Multi-tenant checkpoint scheduling | `keel checkpoint` currently takes one `--tenant`. Enumerating tenants needs a role that can read across them; deferred until the background-job host exists. |
 | HSM / key vault signing backend | `keygen` produces an exportable development key. Production signing must move behind PKCS#11 or a key vault before any customer data is signed. |

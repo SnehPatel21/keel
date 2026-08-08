@@ -1,0 +1,466 @@
+{
+  "exprVersion": 1,
+  "spec": "spec/keel-expr.md",
+  "note": "expect values are hand-derived from the spec, never captured from an implementation",
+  "context": {
+    "p": {
+      "steam_pressure": {
+        "value": "9.6",
+        "breach_level": "ALERT"
+      },
+      "steam_temp": {
+        "value": "540",
+        "breach_level": "NONE"
+      },
+      "drum_level": {
+        "value": "62.5",
+        "breach_level": "NONE"
+      },
+      "fuel_flow": {
+        "value": "3",
+        "breach_level": "NONE"
+      },
+      "steam_flow": {
+        "value": "10",
+        "breach_level": "NONE"
+      },
+      "blowdown_done": {
+        "value": true,
+        "breach_level": "NONE"
+      },
+      "operator_note": {
+        "value": "",
+        "breach_level": "NONE"
+      },
+      "remarks": {
+        "value": null,
+        "breach_level": "NONE"
+      }
+    },
+    "asset": {
+      "code": "BLR-01",
+      "type": "BOILER",
+      "criticality": "A"
+    },
+    "shift": {
+      "code": "C"
+    },
+    "entry": {
+      "observed_at": "2026-08-08T02:00:00Z"
+    },
+    "prior": {
+      "steam_pressure": [
+        "9.4",
+        "9.1"
+      ]
+    },
+    "now": "2026-08-08T02:30:00Z"
+  },
+  "cases": [
+    {
+      "name": "add",
+      "expr": "1 + 2",
+      "expect": "3"
+    },
+    {
+      "name": "no-binary-float",
+      "expr": "0.1 + 0.2",
+      "expect": "0.3"
+    },
+    {
+      "name": "subtract",
+      "expr": "9.6 - 9.4",
+      "expect": "0.2"
+    },
+    {
+      "name": "multiply",
+      "expr": "1.1 * 3",
+      "expect": "3.3"
+    },
+    {
+      "name": "divide-exact",
+      "expr": "10 / 4",
+      "expect": "2.5"
+    },
+    {
+      "name": "divide-repeating",
+      "expr": "1 / 3",
+      "expect": "0.333333333333333"
+    },
+    {
+      "name": "modulo",
+      "expr": "10 % 3",
+      "expect": "1"
+    },
+    {
+      "name": "modulo-sign-of-dividend",
+      "expr": "-7 % 3",
+      "expect": "-1"
+    },
+    {
+      "name": "precedence-mul-first",
+      "expr": "2 + 3 * 4",
+      "expect": "14"
+    },
+    {
+      "name": "precedence-parens",
+      "expr": "(2 + 3) * 4",
+      "expect": "20"
+    },
+    {
+      "name": "unary-minus",
+      "expr": "-5 + 3",
+      "expect": "-2"
+    },
+    {
+      "name": "negative-zero-renders-0",
+      "expr": "0 - 0",
+      "expect": "0"
+    },
+    {
+      "name": "abs",
+      "expr": "abs(-4.5)",
+      "expect": "4.5"
+    },
+    {
+      "name": "round-half-up",
+      "expr": "round(2.5)",
+      "expect": "3"
+    },
+    {
+      "name": "round-half-up-negative",
+      "expr": "round(-2.5)",
+      "expect": "-3"
+    },
+    {
+      "name": "round-places",
+      "expr": "round(3.14159, 2)",
+      "expect": "3.14"
+    },
+    {
+      "name": "floor-negative",
+      "expr": "floor(-1.5)",
+      "expect": "-2"
+    },
+    {
+      "name": "ceil-negative",
+      "expr": "ceil(-1.5)",
+      "expect": "-1"
+    },
+    {
+      "name": "ref-shorthand",
+      "expr": "p.steam_pressure",
+      "expect": "9.6"
+    },
+    {
+      "name": "ref-value",
+      "expr": "p.steam_pressure.value",
+      "expect": "9.6"
+    },
+    {
+      "name": "ref-breach",
+      "expr": "p.steam_pressure.breach_level",
+      "expect": "ALERT"
+    },
+    {
+      "name": "ref-isblank-false",
+      "expr": "p.steam_pressure.isBlank",
+      "expect": "false"
+    },
+    {
+      "name": "ref-isblank-true",
+      "expr": "p.remarks.isBlank",
+      "expect": "true"
+    },
+    {
+      "name": "ref-asset",
+      "expr": "asset.criticality",
+      "expect": "A"
+    },
+    {
+      "name": "ref-shift",
+      "expr": "shift.code",
+      "expect": "C"
+    },
+    {
+      "name": "ref-boolean-param",
+      "expr": "p.blowdown_done",
+      "expect": "true"
+    },
+    {
+      "name": "null-value",
+      "expr": "p.remarks",
+      "expect": "null"
+    },
+    {
+      "name": "null-arithmetic",
+      "expr": "p.remarks + 1",
+      "expect": "null"
+    },
+    {
+      "name": "null-comparison",
+      "expr": "p.remarks > 5",
+      "expect": "null"
+    },
+    {
+      "name": "null-equality-is-null",
+      "expr": "p.remarks == null",
+      "expect": "null"
+    },
+    {
+      "name": "false-and-null",
+      "expr": "false and p.remarks",
+      "expect": "false"
+    },
+    {
+      "name": "true-and-null",
+      "expr": "true and p.remarks",
+      "expect": "null"
+    },
+    {
+      "name": "true-or-null",
+      "expr": "true or p.remarks",
+      "expect": "true"
+    },
+    {
+      "name": "false-or-null",
+      "expr": "false or p.remarks",
+      "expect": "null"
+    },
+    {
+      "name": "not-null",
+      "expr": "not p.remarks",
+      "expect": "null"
+    },
+    {
+      "name": "null-and-null",
+      "expr": "p.remarks and p.remarks",
+      "expect": "null"
+    },
+    {
+      "name": "isblank-null",
+      "expr": "isBlank(p.remarks)",
+      "expect": "true"
+    },
+    {
+      "name": "isblank-empty-string",
+      "expr": "isBlank(p.operator_note)",
+      "expect": "true"
+    },
+    {
+      "name": "isblank-number",
+      "expr": "isBlank(p.steam_pressure)",
+      "expect": "false"
+    },
+    {
+      "name": "coalesce-picks-second",
+      "expr": "coalesce(p.remarks, 0)",
+      "expect": "0"
+    },
+    {
+      "name": "coalesce-all-null",
+      "expr": "coalesce(p.remarks, null)",
+      "expect": "null"
+    },
+    {
+      "name": "avg-skips-null",
+      "expr": "avg(10, p.remarks, 20)",
+      "expect": "15"
+    },
+    {
+      "name": "sum-skips-null",
+      "expr": "sum(10, p.remarks, 20)",
+      "expect": "30"
+    },
+    {
+      "name": "count-counts-non-null",
+      "expr": "count(10, p.remarks, 20)",
+      "expect": "2"
+    },
+    {
+      "name": "min-skips-null",
+      "expr": "min(5, p.remarks, 3)",
+      "expect": "3"
+    },
+    {
+      "name": "max-skips-null",
+      "expr": "max(5, p.remarks, 3)",
+      "expect": "5"
+    },
+    {
+      "name": "avg-all-null",
+      "expr": "avg(p.remarks)",
+      "expect": "null"
+    },
+    {
+      "name": "concat",
+      "expr": "'a' + 'b'",
+      "expect": "ab"
+    },
+    {
+      "name": "concat-number",
+      "expr": "\"x\" + 1",
+      "expect": "x1"
+    },
+    {
+      "name": "contains-true",
+      "expr": "contains('boiler feed', 'feed')",
+      "expect": "true"
+    },
+    {
+      "name": "contains-false",
+      "expr": "contains('boiler feed', 'Feed')",
+      "expect": "false"
+    },
+    {
+      "name": "matches-anchored-true",
+      "expr": "matches('BLR-01', 'BLR-[0-9]+')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-anchored-false",
+      "expr": "matches('BLR-01x', 'BLR-[0-9]+')",
+      "expect": "false"
+    },
+    {
+      "name": "string-equality",
+      "expr": "asset.type == 'BOILER'",
+      "expect": "true"
+    },
+    {
+      "name": "string-ordering",
+      "expr": "asset.type < 'C'",
+      "expect": "true"
+    },
+    {
+      "name": "string-escape",
+      "expr": "'a\\'b'",
+      "expect": "a'b"
+    },
+    {
+      "name": "ternary",
+      "expr": "p.drum_level > 60 ? 'high' : 'ok'",
+      "expect": "high"
+    },
+    {
+      "name": "ternary-null-cond-false",
+      "expr": "p.remarks > 60 ? 'high' : 'ok'",
+      "expect": "ok"
+    },
+    {
+      "name": "breach-check",
+      "expr": "p.steam_pressure.breach_level == 'ALERT'",
+      "expect": "true"
+    },
+    {
+      "name": "compound",
+      "expr": "p.drum_level > 60 and p.steam_pressure < 10",
+      "expect": "true"
+    },
+    {
+      "name": "hours-between",
+      "expr": "hoursBetween(entry.observed_at, now())",
+      "expect": "0.5"
+    },
+    {
+      "name": "days-between",
+      "expr": "daysBetween('2026-08-01T00:00:00Z', '2026-08-08T00:00:00Z')",
+      "expect": "7"
+    },
+    {
+      "name": "days-between-negative",
+      "expr": "daysBetween('2026-08-08T00:00:00Z', '2026-08-01T00:00:00Z')",
+      "expect": "-7"
+    },
+    {
+      "name": "prior",
+      "expr": "prior(p.steam_pressure, 1)",
+      "expect": "9.4"
+    },
+    {
+      "name": "prior-delta",
+      "expr": "p.steam_pressure - prior(p.steam_pressure, 1)",
+      "expect": "0.2"
+    },
+    {
+      "name": "boiler-efficiency",
+      "expr": "(p.steam_flow * 2.26) / (p.fuel_flow * 42.5) * 100",
+      "expect": "17.7254901960784"
+    },
+    {
+      "name": "chained-comparison",
+      "expr": "1 < 2 < 3",
+      "error": "compile"
+    },
+    {
+      "name": "assignment-not-operator",
+      "expr": "1 = 2",
+      "error": "compile"
+    },
+    {
+      "name": "unknown-parameter",
+      "expr": "p.does_not_exist",
+      "error": "compile"
+    },
+    {
+      "name": "unknown-function",
+      "expr": "frobnicate(1)",
+      "error": "compile"
+    },
+    {
+      "name": "unknown-member",
+      "expr": "p.steam_pressure.bogus",
+      "error": "compile"
+    },
+    {
+      "name": "unknown-asset-member",
+      "expr": "asset.bogus",
+      "error": "compile"
+    },
+    {
+      "name": "unknown-root",
+      "expr": "widget.thing",
+      "error": "compile"
+    },
+    {
+      "name": "incomplete-expression",
+      "expr": "1 +",
+      "error": "compile"
+    },
+    {
+      "name": "unterminated-string",
+      "expr": "'abc",
+      "error": "compile"
+    },
+    {
+      "name": "exponent-rejected",
+      "expr": "1e3",
+      "error": "compile"
+    },
+    {
+      "name": "empty",
+      "expr": "   ",
+      "error": "compile"
+    },
+    {
+      "name": "divide-by-zero",
+      "expr": "1 / 0",
+      "error": "eval"
+    },
+    {
+      "name": "type-mismatch",
+      "expr": "'a' - 1",
+      "error": "eval"
+    },
+    {
+      "name": "compare-across-types",
+      "expr": "1 < 'a'",
+      "error": "eval"
+    },
+    {
+      "name": "bad-timestamp",
+      "expr": "daysBetween('not-a-date', entry.observed_at)",
+      "error": "eval"
+    }
+  ]
+}

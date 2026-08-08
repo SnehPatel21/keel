@@ -19,7 +19,7 @@ The full product and engineering plan lives outside this repo at
 | 2. Audit chain + chainer + checkpoints | **done** (SQL layer), 8 chain + 4 tamper tests passing |
 | 3. Canonicalisation (KCF v1) + `canon-conformance.json` | **done**, 41 cases green in **both** PostgreSQL and .NET |
 | 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
-| 4. KeelExpr + `expr-conformance.json` | not started |
+| 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
 | 5–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
@@ -57,10 +57,13 @@ winget install Microsoft.DotNet.SDK.10
 
 ## Getting started
 
-```powershell
-# Start the dev cluster (only needed after a reboot)
-D:\Tools\pgsql18\bin\pg_ctl.exe -D D:\Tools\pgdata18 -l D:\Tools\pgdata18\server.log start
+The dev cluster is started with `pg_ctl` rather than registered as a Windows
+service, because registering one needs elevation. It therefore does not
+survive a shell session ending — so `scripts/dev-env.ps1` checks and starts it
+automatically, and every other script dot-sources that. You should not need to
+start it by hand.
 
+```powershell
 # Apply migrations (add -Recreate to rebuild from scratch)
 .\scripts\db-migrate.ps1
 
@@ -136,6 +139,39 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## KeelExpr
+
+The expression language behind `visible_when`, `required_when`, `calc_expr`
+and exception rules. Spec in `spec/keel-expr.md`, contract in
+`spec/expr-conformance.json`.
+
+It runs in **two** places, not three: .NET server-side (11.10(f) — a rule
+enforced only in the UI is not enforced) and Dart on-device (a form must
+behave correctly with no network). PostgreSQL never evaluates it; a third
+implementation would be a third thing to keep in agreement for no gain.
+
+Three properties are load-bearing:
+
+**Three-valued logic.** "Not yet entered" is a real and common state that must
+not be confused with zero or false. `p.x > 5` is *null* when `x` is blank, not
+false. Where a boolean is required, null coerces to **false** — so a
+`required_when` that cannot be evaluated does not block an operator from
+submitting a round.
+
+**No binary floating point.** `0.1 + 0.2` is `0.3`. Division is specified to
+round to 15 decimal places half-away-from-zero, because .NET `decimal` and
+Dart's `decimal` package differ at their native precision limits and "whatever
+the runtime does" is not a specification.
+
+**`prior()` is server-only and says so.** It needs a database read, so
+compilation reports `RequiresServer` and the entry syncs as
+`PENDING_SERVER_VALIDATION`. A device must never quietly evaluate such a rule
+as false — a rule that silently does not run offline is worse than one that
+openly defers, because the operator believes they were checked.
+
+Unknown parameter codes are a **compile error**, not a null. A typo would
+otherwise produce a rule that never fires, in a plant, for years.
 
 ## Checkpoint signing and `keel verify`
 

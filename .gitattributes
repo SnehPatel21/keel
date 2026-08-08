@@ -10,6 +10,7 @@
 # Belt and braces: never touch the conformance fixtures at all.
 spec/canon-conformance.json  -text
 spec/canon-conformance.csv   -text
+spec/expr-conformance.json   -text
 
 # Windows-only tooling that some editors and shells prefer with CRLF.
 *.ps1   text eol=crlf

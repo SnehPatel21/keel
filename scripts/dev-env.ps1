@@ -41,6 +41,22 @@ $env:PGPASSWORD = 'keel_dev_only_pw'
 $env:PGDATABASE = 'keel_dev'
 $env:KEEL_PGDATA = $PgData
 
+# The dev cluster is started with pg_ctl, not registered as a Windows service
+# (that needs elevation), so it does not survive a shell session ending. Rather
+# than have every script fail with a confusing "connection refused", check and
+# start it here. pg_isready is a few milliseconds.
+if (Test-Path $PgBin) {
+    & "$PgBin\pg_isready.exe" -h localhost -p 5433 -q 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "PostgreSQL 18 is not running on 5433 - starting it..." -ForegroundColor Yellow
+        & "$PgBin\pg_ctl.exe" -D $PgData -l (Join-Path $PgData 'server.log') -w start | Out-Null
+        & "$PgBin\pg_isready.exe" -h localhost -p 5433 -q 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not start PostgreSQL 18. See $PgData\server.log"
+        }
+    }
+}
+
 Write-Host "Keel dev environment ready" -ForegroundColor Green
 Write-Host ("  dotnet   : " + (& dotnet --version)) -ForegroundColor DarkGray
 Write-Host ("  postgres : " + ((& psql --version) -replace 'psql \(PostgreSQL\) ','')) -ForegroundColor DarkGray

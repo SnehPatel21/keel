@@ -15,9 +15,11 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $failed   = 0
 
-Write-Host "`n########## 1/4  regenerate conformance fixture ##########" -ForegroundColor Magenta
+Write-Host "`n########## 1/4  regenerate conformance fixtures ##########" -ForegroundColor Magenta
 python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
-if ($LASTEXITCODE -ne 0) { Write-Host 'fixture generation FAILED' -ForegroundColor Red; $failed++ }
+if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -ForegroundColor Red; $failed++ }
+python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
+if ($LASTEXITCODE -ne 0) { Write-Host 'expr fixture generation FAILED' -ForegroundColor Red; $failed++ }
 
 # If regenerating changed a COMMITTED fixture, the working tree and the
 # published contract have diverged and the run must not silently pass.
@@ -25,7 +27,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'fixture generation FAILED' -ForegroundCol
 # untracked files, which would fail the very first run before the fixture has
 # ever been committed.
 Push-Location $repoRoot
-git diff --quiet -- spec/canon-conformance.json spec/canon-conformance.csv
+git diff --quiet -- spec/canon-conformance.json spec/canon-conformance.csv spec/expr-conformance.json
 $drifted = ($LASTEXITCODE -ne 0)
 Pop-Location
 if ($drifted) {
