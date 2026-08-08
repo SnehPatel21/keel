@@ -22,7 +22,8 @@ The full product and engineering plan lives outside this repo at
 | 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
 | 5. Parameter catalog, dictionaries, template versioning | **done**, 14 tests incl. the as-of rendering gate |
 | 6. Config-as-Code: validate, diff, apply, promote | **done**, 9-step end-to-end |
-| 7–16 | not started |
+| 7. Entry + value capture, limits, PER_ASSET expansion | **done**, 13 tests |
+| 8–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -141,6 +142,41 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Capturing data
+
+**Three timestamps, not one.** `observed_at` (when it was true),
+`recorded_at` (server-authoritative), `synced_at` (when it arrived from a
+device). ALCOA "Contemporaneous" is about the gap between the first two; a
+single timestamp cannot express it and back-dating becomes undetectable.
+`late_entry_minutes` is a stored generated column — measured and flagged,
+**never** used to reject a write, because refusing a late entry loses field
+data.
+
+**Corrections are new rows.** A captured value is never updated or deleted;
+`keel.supersede_entry()` links a new entry to the old one with a mandatory
+reason code, and the original stays readable — 11.10(e), "record changes
+shall not obscure previously recorded information". This also removes almost
+all offline sync conflict handling: two operators recording the same
+parameter are not a merge conflict, they are two facts.
+
+**Breach level is classified at write time** against the limits resolved
+through the entry's own `template_version`, then stored. Test E9 tightens the
+catalog limit afterwards and asserts the stored classification does *not*
+move.
+
+**A blank required field must say why** (`not_recorded_reason_code`) — ALCOA
+"Complete". And `raw_value` is kept alongside `num_value`: "Original" applies
+to the reading as taken, not only to the converted figure.
+
+**`PER_ASSET` sections resolve against the live asset tree.** Test E8b adds a
+third boiler and the round expands to include it with the template version
+untouched — a structural plant change needs no approval cycle.
+
+Both `log_entry` and `parameter_value` are monthly range-partitioned in plain
+PostgreSQL. TimescaleDB would do this, but it has no Windows build and, more
+importantly, depending on a source-available extension is a problem for the
+air-gapped and government procurement this product targets.
 
 ## Config-as-Code
 

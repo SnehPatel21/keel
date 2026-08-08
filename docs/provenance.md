@@ -145,10 +145,34 @@ Append to this file as you go. Ten minutes a week.
 | A strict YamlDotNet deserialiser cannot also read a `kind` probe: every other key legitimately belongs to a type not yet selected. Two deserialisers are required — a lenient one for the probe, a strict one for the resource. | Found by the whole config suite failing on "Property 'metadata' not found on type KindProbe". |
 | An abstract computed property gives the deserialiser nowhere to put the corresponding YAML key. `Kind` is now a settable bound property, with `ExpectedKind` as the type's own identity and a loader check that the two agree. | Found by "Property 'kind' not found on type ParameterResource". |
 
+## 2026-08-08 — Entry and value capture (build-order item 7)
+
+| Decision | Public source |
+|---|---|
+| Three timestamps: `observed_at`, `recorded_at` (server), `synced_at` | ALCOA "Contemporaneous" (MHRA GXP Data Integrity Rev 1, 2018; PIC/S PI 041-1) is precisely the gap between when a thing was true and when it was recorded. One timestamp cannot express it. |
+| `late_entry_minutes` measured and flagged, never used to reject | Refusing a late entry destroys field data, which no regulation asks for and which guarantees operators route around the system. Flagging preserves both the data and the signal. |
+| Corrections are new entries linked by `supersedes_id` with a mandatory reason; values are never updated or deleted | 21 CFR 11.10(e): record changes shall not obscure previously recorded information. EU GMP Annex 11 cl.9: the reason for change shall be documented. |
+| Breach level classified at write time against the entry's own template version, then stored | ALCOA "Original"/"Accurate". Recomputing at read time would silently re-judge a historical reading against limits that have since changed — asserted by test E9. |
+| `not_recorded_reason_code` required when a required parameter is blank | ALCOA "Complete": all data, including why something is absent. |
+| `raw_value` kept alongside the converted `num_value` | ALCOA "Original" applies to the reading as taken. PIC/S PI 041-1: information originally captured in a dynamic state should remain available in that state. |
+| Machine-source provenance columns (`quality_code`, `source_timestamp`, `source_node_id`, `source_seq`/`bd_seq`) | OPC UA `DataValue` carries StatusCode and SourceTimestamp; Sparkplug B carries seq/bdSeq. A bad-quality reading must never arrive looking good. https://reference.opcfoundation.org/specs/OPC-10000-1/full · https://sparkplug.eclipse.org/specification/ |
+| `PER_ASSET` resolved against the live asset tree at render time | Adding a tank to the plant expands the round with no template edit, so a structural change needs no approval cycle. Asserted by test E8b. |
+| Native monthly range partitioning instead of TimescaleDB | TimescaleDB has no Windows build, and it ships under the source-available TSL rather than an OSI licence — a problem for the air-gapped and government procurement this product targets. The schema stays pure PostgreSQL. |
+
+### Engineering notes (not compliance-derived)
+
+| Note | Source |
+|---|---|
+| PostgreSQL routes a row to its partition **before** firing the parent partitioned table's BEFORE ROW trigger, so a trigger cannot supply the partition key. `observed_at_utc` is therefore caller-supplied on `parameter_value`, and the trigger verifies it matches the entry instead of deriving it. | Found by test E1 failing with "no partition of relation parameter_value found for row … (observed_at_utc) = (null)". |
+| A partitioned table cannot declare a single-column primary key at all — the inline `primary key` is rejected by `CREATE TABLE`, before any later `ALTER` could fix it. | Found applying 0012. |
+| A foreign key to a partitioned table must reference its full key, so `supersedes_id`/`superseded_by_id` carry no FK; integrity is enforced by `keel.supersede_entry()`. | Consequence of the above. |
+| Partitions inherit their parent's RLS policy, so `assert_rls_complete()` must exclude `relispartition` rows or every new partition reports a false breach. | Found when the RLS invariant failed after adding partitions. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
+| Partition creation is on-demand via `keel.ensure_value_partition()` | Needs a scheduled job to pre-create partitions ahead of time; a write into an uncreated month currently fails rather than auto-creating. |
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
 | ~~KeelExpr references validated at publish time~~ | **Closed 2026-08-08.** `ConfigValidator` compiles every `visibleWhen` / `requiredWhen` / `computed` against the template's own parameter codes, and `keel apply` refuses to write anything if validation reports errors. |
 | ~~`keel apply` and `keel promote`~~ | **Closed 2026-08-08.** Asserted end to end in `scripts/config-e2e.ps1`. |
