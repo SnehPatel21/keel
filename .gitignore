@@ -16,8 +16,12 @@ dist/
 .angular/
 *.tsbuildinfo
 
-# Flutter
+# Dart / Flutter
 .dart_tool/
+.packages
+# pubspec.lock IS committed. This package ships into an air-gapped mobile
+# artifact whose dependency set has to be reproducible and auditable; the
+# usual "libraries don't commit the lock" advice assumes a published package.
 .flutter-plugins
 .flutter-plugins-dependencies
 build/

@@ -24,7 +24,9 @@ The full product and engineering plan lives outside this repo at
 | 6. Config-as-Code: validate, diff, apply, promote | **done**, 9-step end-to-end |
 | 7. Entry + value capture, limits, PER_ASSET expansion | **done**, 13 tests |
 | 8. DST-safe shift + round scheduling | **done**, 12 tests incl. the 9h/7h gate |
-| 9–16 | not started |
+| 9a. Dart `keel_core`: KCF + KeelExpr on device | **done**, 193 tests; both fixtures now multi-implementation |
+| 9b. Offline outbox, sync ledger, Flutter app | not started |
+| 10–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -143,6 +145,30 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Three implementations, one specification
+
+| Spec | PostgreSQL | .NET | Dart |
+|---|---|---|---|
+| Keel Canonical Form | `keel.kcf()` | `Keel.Canonical` | `keel_core` |
+| KeelExpr | — (never evaluates it) | `Keel.Expr` | `keel_core` |
+
+All of them run the **same fixture files** in `spec/`. That is the entire
+point: one implementation passing proves nothing about a specification whose
+purpose is cross-implementation agreement, and the offline verifier an
+inspector runs from a USB stick has to reach the same bytes as the database
+that produced the record.
+
+`dart/keel_core` has **no runtime dependencies**. It compiles into a mobile
+app that ships into air-gapped plants, and every dependency is an SBOM entry
+someone has to justify. Two consequences:
+
+- It contains its own JSON reader, because Dart's `jsonDecode` turns numbers
+  into `double` and would destroy the precision KCF exists to protect.
+- It contains a `BigInt`-backed decimal (`Dec`) rather than pulling in
+  `package:decimal`. Hand-rolled arithmetic is exactly the kind of thing that
+  fails quietly, so it carries its own dedicated 18-test suite on top of the
+  shared fixtures.
 
 ## Shifts, and the twice-a-year bug
 

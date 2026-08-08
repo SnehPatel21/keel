@@ -55,6 +55,25 @@ dotnet build src/Keel.Cli --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
+Write-Host "`n########## 3b/5  Dart suite ##########" -ForegroundColor Magenta
+# The Dart package runs the SAME conformance fixtures as the .NET and
+# PostgreSQL suites. That is the point: one implementation passing proves
+# nothing about a specification whose whole purpose is cross-implementation
+# agreement.
+$dartExe = 'D:\Downloads\flutter_windows_3.24.3-stable\flutter\bin\dart.bat'
+if (Test-Path $dartExe) {
+    Push-Location (Join-Path $repoRoot 'dart\keel_core')
+    & $dartExe analyze
+    if ($LASTEXITCODE -ne 0) { $failed++ }
+    & $dartExe test
+    if ($LASTEXITCODE -ne 0) { $failed++ }
+    Pop-Location
+} else {
+    Write-Host "Dart SDK not found at $dartExe - SKIPPING." -ForegroundColor Yellow
+    Write-Host 'The conformance fixtures are then single-implementation only.' -ForegroundColor Yellow
+    $failed++
+}
+
 Write-Host "`n########## 4/5  audit CLI end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'cli-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }

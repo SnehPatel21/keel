@@ -186,10 +186,29 @@ Append to this file as you go. Ten minutes a week.
 |---|---|
 | The DST behaviour is entirely an ordering property: compute the local end by **naive** timestamp arithmetic, then convert to UTC. Converting first and adding the duration yields a fixed 8 hours and moves the local boundary instead. | Asserted directly by tests S2 and S3. |
 
+## 2026-08-08 — Dart `keel_core` (build-order item 9a)
+
+| Decision | Public source |
+|---|---|
+| Dart implementations of KCF and KeelExpr, running the **same** fixtures as .NET and PostgreSQL | 21 CFR 11.10(b) requires accurate and complete copies suitable for agency inspection. An offline verifier cannot depend on the database that produced the records, so agreement has to be demonstrated, not asserted. |
+| Written from the specifications rather than translated from the C# | Two implementations derived from each other would prove nothing about the specification, which is the only thing an independent verifier can rely on. |
+| Zero runtime dependencies | The package compiles into a mobile artifact for air-gapped plants; every dependency is an SBOM entry under the EU CRA and IEC 62443-4-1 SUM. |
+| Own JSON reader preserving raw number text | Dart's `jsonDecode` parses numbers into `double`, which would silently destroy `0.1000000000000000055511151231257827` — the exact precision KCF exists to protect. |
+| Hand-rolled `BigInt`-backed decimal instead of `package:decimal` | Consistent with the dependency-free rule. Because it is hand-rolled it carries a dedicated 18-test suite rather than relying on the shared fixtures to catch an arithmetic fault. |
+| `Dec` raises `ArgumentError` (an `Error`) on a zero divisor, not an `Exception` | Dart separates programming faults from expected conditions. KeelExpr checks for a zero divisor first and raises `ExprEvaluationException`; reaching `Dec` with one means a caller skipped that check. |
+
+### Engineering notes
+
+| Note | Source |
+|---|---|
+| `BigInt.abs` is a **method** in Dart, not a getter. Calling it as a property silently yields a closure, which then stringifies into the output. | Found by the decimal suite failing with `Closure: () => _BigIntImpl`. |
+| Do **not** edit source files with PowerShell `Get-Content -Raw` / `Set-Content`. On PS 5.1 this round-trip double-encoded UTF-8 (`15–17` became `15â€"17`) and added a BOM. Use the editor tooling, or `[IO.File]::WriteAllText` with `UTF8Encoding($false)`. | Corrupted two Dart files; caught by reading the result back rather than trusting the write. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
+| `matches()` has no evaluation budget in Dart | .NET applies a 100 ms regex timeout; Dart's `RegExp` offers none, so the Dart side only caps pattern length. A catastrophically backtracking pattern in a published template could stall a round on device. Needs either a restricted pattern grammar validated at publish time, or isolate-based evaluation with a timeout. **This is a real divergence between two implementations of the same spec and should not be left indefinitely.** |
 | Shift materialisation has no scheduled job | Like partitions, instances are created on demand. A plant needs them materialised ahead of time so rounds exist before the shift starts. |
 | Partition creation is on-demand via `keel.ensure_value_partition()` | Needs a scheduled job to pre-create partitions ahead of time; a write into an uncreated month currently fails rather than auto-creating. |
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
