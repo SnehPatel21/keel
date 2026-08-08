@@ -238,6 +238,29 @@ Append to this file as you go. Ten minutes a week.
 |---|---|
 | The idempotency check must be the **first** thing `ingest_operation` does, before device validation or dependency resolution. Any earlier side effect would run twice on a retry. | Design consequence, pinned by test Y2. |
 
+## 2026-08-08 — Electronic signatures (build-order item 10)
+
+| Decision | Public source |
+|---|---|
+| A signature stores a hash over the canonical form of the record, computed via `keel.kcf()` | 21 CFR 11.70: signatures shall be linked to their records so they cannot be excised, copied or transferred to falsify a record by ordinary means. https://www.law.cornell.edu/cfr/text/21/11.70 |
+| Manifestation carries printed name, time and **meaning**, plus username, role and IANA zone | 11.50(a): printed name, date and time, and the meaning associated with the signature, included in any human-readable form. The draft 2025 Annex 11 §13 additionally wants username, role and time zone. |
+| Meaning is a controlled vocabulary tied to a permission, never implied by role | 11.50(a)(3) requires the meaning to be explicit; 11.10(g) requires authority checks, and signing authority is a distinct grant from write access. |
+| Two identification components enforced by a `CHECK`, relaxed only inside a continuous session | 21 CFR 11.200(a)(1)(i)-(ii). |
+| Identity verification and e-signature policy acceptance are preconditions | 11.100(b) identity verified before a signature is established; 11.10(j) individuals held accountable under their electronic signatures. |
+| The performer of an entry cannot verify it | EU GMP Annex 11 cl.6: a second check by another operator for critical manually entered data. |
+| An entry with attachments still uploading cannot be signed | Signing then would cover content the server does not hold, so the hash would not describe the record an inspector later retrieves. |
+| Workflow status is driven by the signature rather than set independently | Status can never disagree with what was actually signed. |
+| Signatures are append-only; only invalidation may be written afterwards | 11.70 plus 11.10(e). |
+
+### Engineering note — the one that mattered
+
+| Note | Source |
+|---|---|
+| **A refused signature must RETURN, not RAISE.** A plpgsql block with an `EXCEPTION` clause rolls back every statement it executed, so raising after writing the `SIGN_DENIED` audit row destroyed the record that 21 CFR 11.300(d) exists to require. `sign_entry` now returns a `keel.sign_result` and never raises for a business reason. | Found by test G2 asserting the denial was durable — it was not. The same plpgsql behaviour was already recorded from item 5, and it caused a genuine compliance defect here rather than merely a confusing test. |
+| plpgsql has no nested function declarations, so the deny helper lives at top level; the forward reference from `sign_entry` is fine because bodies resolve at run time. | Found applying 0015. |
+| psql does not interpolate `:variables` inside dollar-quoted blocks. | Found by test G3. |
+| `ALTER TABLE ... DISABLE TRIGGER` requires table ownership, so a tamper simulation as `keel_app` is impossible. G8 was rewritten to change the covered content through a legitimate application operation instead, which is both runnable and a better test. | Found by test G8. |
+
 ### Open items
 
 | Item | Blocking what |

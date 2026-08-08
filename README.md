@@ -27,7 +27,8 @@ The full product and engineering plan lives outside this repo at
 | 9a. Dart `keel_core`: KCF + KeelExpr on device | **done**, 193 tests; both fixtures now multi-implementation |
 | 9b. Offline sync protocol + device registry + sync ledger | **done** (server side), 11 tests |
 | 9c. Flutter app on top of the protocol | not started |
-| 10–16 | not started |
+| 10. Signatures + workflow state machine | **done**, 14 tests |
+| 11–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -146,6 +147,37 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Signatures
+
+A signature commits to a **hash over the canonical form of exactly what was
+signed** (21 CFR 11.70), computed through `keel.kcf()` so the .NET, Dart and
+offline verifiers all reach the same bytes. Change what the record contains
+and the signature reads `STALE` — test G8 attaches a photo *after* signing and
+watches the state flip, then removes it and watches it return. The hash tracks
+content, not a flag.
+
+The manifestation carries everything 11.50 requires — printed name, time,
+**meaning** — plus the username, role and IANA zone the draft Annex 11
+revision adds. Meaning is a controlled vocabulary and is never implied by the
+signer's role.
+
+**A refusal returns; it does not raise.** That is not stylistic. 11.300(d)
+requires attempted unauthorised use to be detected and reported, and a plpgsql
+block with an `EXCEPTION` clause rolls back everything it did — so raising
+after writing the `SIGN_DENIED` audit row would destroy the very record the
+regulation asks for. Test G2 exists precisely to catch that, and it did.
+
+Refusals cover: missing signing authority (a separate grant from write access,
+11.10(g)), unverified identity (11.100(b)), unaccepted e-signature policy
+(11.10(j)), fewer than two identification components (11.200(a)(1)), a
+duplicate meaning, self-verification (Annex 11 cl.6), and attachments that
+have not yet arrived — because signing then would cover content the server
+does not hold.
+
+Workflow status is driven **by the signature**, never set independently, so
+`SUBMITTED` / `IN_REVIEW` / `APPROVED` can never disagree with what was
+actually signed.
 
 ## Offline sync
 
