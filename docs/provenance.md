@@ -168,10 +168,29 @@ Append to this file as you go. Ten minutes a week.
 | A foreign key to a partitioned table must reference its full key, so `supersedes_id`/`superseded_by_id` carry no FK; integrity is enforced by `keel.supersede_entry()`. | Consequence of the above. |
 | Partitions inherit their parent's RLS policy, so `assert_rls_complete()` must exclude `relispartition` rows or every new partition reports a false breach. | Found when the RLS invariant failed after adding partitions. |
 
+## 2026-08-08 — Shift and round scheduling (build-order item 8)
+
+| Decision | Public source |
+|---|---|
+| Shifts defined in local wall clock + IANA zone, materialised to UTC instants; a fixed offset is rejected as a zone | RFC 3339 / ISO 8601: an offset describes one instant and carries no DST rules. https://datatracker.ietf.org/doc/html/rfc3339 |
+| `PRESERVE_WALL_CLOCK` default: a 22:00–06:00 night is 9h on fall-back and 7h on spring-forward | ALCOA "Consistent" — chronological records with timestamps in the expected sequence. A fixed 8h assumption produces false missed-round reports twice a year. |
+| `PRESERVE_DURATION` offered as an explicit alternative | Making the policy a documented configuration choice rather than an implicit behaviour is the difference between a decision and a bug. |
+| Start/end UTC offsets stored per shift instance | On a transition night the offset differs between the two ends, and a printout must be able to say which applied. Draft Annex 11 §13 wants the time zone in a signature manifestation for the same reason. |
+| A local start time inside the spring-forward gap is a configuration error | PostgreSQL silently maps a non-existent local time forward. Accepting it would move a shift boundary without anyone noticing. |
+| Round steps due at real elapsed offsets from the shift start; a step past the shift end is skipped, not deferred | Scheduling a step into the following crew's watch would attribute it to the wrong shift and the wrong signatories. |
+| `flag_missed_rounds()` is a swept function, not a trigger | "Missed" is a statement about the passage of time; nothing writes to the row at the instant it becomes true. |
+
+### Engineering note
+
+| Note | Source |
+|---|---|
+| The DST behaviour is entirely an ordering property: compute the local end by **naive** timestamp arithmetic, then convert to UTC. Converting first and adding the duration yields a fixed 8 hours and moves the local boundary instead. | Asserted directly by tests S2 and S3. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
+| Shift materialisation has no scheduled job | Like partitions, instances are created on demand. A plant needs them materialised ahead of time so rounds exist before the shift starts. |
 | Partition creation is on-demand via `keel.ensure_value_partition()` | Needs a scheduled job to pre-create partitions ahead of time; a write into an uncreated month currently fails rather than auto-creating. |
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
 | ~~KeelExpr references validated at publish time~~ | **Closed 2026-08-08.** `ConfigValidator` compiles every `visibleWhen` / `requiredWhen` / `computed` against the template's own parameter codes, and `keel apply` refuses to write anything if validation reports errors. |

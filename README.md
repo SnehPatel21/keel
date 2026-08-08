@@ -23,7 +23,8 @@ The full product and engineering plan lives outside this repo at
 | 5. Parameter catalog, dictionaries, template versioning | **done**, 14 tests incl. the as-of rendering gate |
 | 6. Config-as-Code: validate, diff, apply, promote | **done**, 9-step end-to-end |
 | 7. Entry + value capture, limits, PER_ASSET expansion | **done**, 13 tests |
-| 8–16 | not started |
+| 8. DST-safe shift + round scheduling | **done**, 12 tests incl. the 9h/7h gate |
+| 9–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -142,6 +143,36 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Shifts, and the twice-a-year bug
+
+Shifts are defined in **local wall clock plus an IANA zone**, then
+materialised into UTC instants. An offset is not a time zone — `+05:30`
+describes one instant and says nothing about DST rules — and a `CHECK`
+constraint rejects one being entered as a zone.
+
+With `PRESERVE_WALL_CLOCK`, a 22:00–06:00 night shift is:
+
+| Night | Real hours | Offset |
+|---|---|---|
+| ordinary | 8 | unchanged |
+| fall-back (1 Nov 2026, America/Chicago) | **9** | −300 → −360 |
+| spring-forward (8 Mar 2026) | **7** | −360 → −300 |
+
+A system that assumes eight reports false missed rounds twice a year, in
+every plant, forever. The mechanism is one line of ordering: the local
+wall-clock end is computed by **naive arithmetic first**
+(`2026-10-31 22:00 + 8h = 2026-11-01 06:00`) and converted to UTC only
+afterwards. Converting first and then adding yields a fixed eight hours and
+silently moves the local boundary.
+
+`PRESERVE_DURATION` is offered as an explicit alternative for process steps
+with a fixed real duration — a documented choice, not an accident.
+
+A shift starting in the hour that spring-forward skips is rejected as a
+configuration error rather than silently slid forward. Round steps are due at
+real elapsed offsets from the shift start, and a step falling past the shift
+end is skipped rather than pushed into the next crew's watch.
 
 ## Capturing data
 
