@@ -20,7 +20,8 @@ The full product and engineering plan lives outside this repo at
 | 3. Canonicalisation (KCF v1) + `canon-conformance.json` | **done**, 41 cases green in **both** PostgreSQL and .NET |
 | 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
 | 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
-| 5–16 | not started |
+| 5. Parameter catalog, dictionaries, template versioning | **done**, 14 tests incl. the as-of rendering gate |
+| 6–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -139,6 +140,37 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Templates are immutable versioned artifacts
+
+A captured value binds to a **`template_version`**, never to a mutable
+template. A reading taken in March must render with March's labels, units and
+limits forever — 21 CFR 11.10(c) (accurate retrieval throughout the retention
+period) and ALCOA "Legible", which MHRA glosses as *permanent and
+understandable*. Templates are also controlled documents under 11.10(k), hence
+an approval lifecycle rather than an editable row.
+
+```
+DRAFT -> IN_REVIEW -> APPROVED -> EFFECTIVE -> SUPERSEDED -> RETIRED
+```
+
+Enforced by the database, not by convention: a published version's sections
+and parameters cannot be inserted, updated or deleted; illegal transitions are
+rejected; a version cannot be approved by its own author; and an exclusion
+constraint guarantees exactly one version is in force at any instant, with
+`publish_template_version()` closing the outgoing version at precisely the
+instant the new one opens — adjacent, never overlapping, never a gap.
+
+The consequence that matters is in test V11: **9.0 bar is `NONE` under v1 and
+`ALERT` under v2**. The same reading, classified differently, because each
+binds to its own version's limits. That is also why breach level is computed
+at write time and stored rather than recomputed at read time against whatever
+the limits have since become.
+
+Three limit tiers, not one range — alert, action and spec have three different
+consequences (trend it, document a response, raise a deviation), and a
+`CHECK` constraint enforces that they nest, so a configuration whose action
+limit sits outside its spec limit is rejected instead of silently never firing.
 
 ## KeelExpr
 

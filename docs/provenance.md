@@ -106,10 +106,33 @@ Append to this file as you go. Ten minutes a week.
 | Unknown parameter codes are a compile error, not null | 21 CFR 11.10(k) treats templates as controlled documents; publishing a template containing a rule that can never fire is a defect that must be caught at approval, not discovered years later. |
 | Language is total: no loops, no recursion, no I/O, regex anchored with a time budget | Availability. An operator must never be able to hang a round on a catastrophically backtracking pattern in a template. |
 
+## 2026-08-08 — Parameter catalog and template versioning (build-order item 5)
+
+| Decision | Public source |
+|---|---|
+| Values bind to an immutable `template_version`, never to a mutable template | 21 CFR 11.10(c): protection of records to enable accurate and ready retrieval **throughout the retention period**. A record cannot be accurately retrieved if the template that gives it meaning has since changed. https://www.law.cornell.edu/cfr/text/21/11.10 |
+| Template approval lifecycle with reviewer, approver, change reason and change reference | 21 CFR 11.10(k): revision and change control procedures maintaining an audit trail that documents time-sequenced development and modification of systems documentation. Templates are systems documentation. |
+| A version cannot be approved by its own author | EU GMP Annex 11 cl.6 (independent second check for critical data) and the general segregation-of-duties expectation in the 2025 draft Annex 11 §11. |
+| Exactly one version in force at any instant, with adjacent effective periods | ALCOA "Consistent". A gap would leave captured data with no governing version; an overlap would make the governing version ambiguous. |
+| Breach level classified at write time and stored, never recomputed at read time | ALCOA "Original" and "Accurate": the limits in force when the reading was taken are what the reading means. Demonstrated by test V11 — 9.0 bar is NONE under v1 and ALERT under v2. |
+| Three limit tiers (alert / action / spec) with an enforced nesting constraint | EU GMP Annex 1 (2022) requires alert and action limits as distinct concepts with distinct responses. https://health.ec.europa.eu/system/files/2022-08/20220825_gmp-an1_en_0.pdf |
+| `parameter_def` is a catalog separate from templates | Enables cross-template trending over a parameter's whole history, including across superseded templates — the ALCOA++ "Traceable" lineage requirement. |
+| Parameter definitions are deprecated, never deleted | Captured values reference them permanently; a 2027 record must still render its parameter name in 2044. |
+| `PER_ASSET` repeat sections resolved at render time from an asset filter | Not compliance-derived. Adding a tank to the plant adds it to every relevant round with no template edit, which avoids a template change (and therefore an approval cycle) for a purely structural plant change. |
+
+### Engineering notes (not compliance-derived)
+
+| Note | Source |
+|---|---|
+| plpgsql compiles a `CASE` expression into a single SQL query and must resolve every record field it mentions, so referencing `new.section_id` in an untaken branch still fails with "record new has no field section_id". Use `IF`/`ELSE`. | Found by test 0005 failing on the shared `guard_frozen_version` trigger. |
+| A plpgsql block with an `EXCEPTION` clause rolls back **every** statement it executed, not just the failing one | Found when a status transition issued before a deliberately-failing statement silently reverted. Relevant to any test that sets up state inside a `DO` block that also catches. |
+| An exclusion constraint was chosen over PG18's temporal primary key for `template_version` | A composite temporal key `(template_id, effective_period WITHOUT OVERLAPS)` would push both columns into every foreign key referencing a version — sections, template parameters, and eventually every captured value. Identical guarantee, worse ergonomics. `asset_location` in 0004 uses the temporal PK, where it fits. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
+| KeelExpr references in `visible_when` / `required_when` / `calc_expr` are stored but not yet validated at publish time | `KeelExpression.Compile` with the template's parameter codes must run in `publish_template_version`'s path before a version can become EFFECTIVE. Until then a template can be published containing a rule that will never fire — exactly what the compile-time check exists to prevent. |
 | Multi-tenant checkpoint scheduling | `keel checkpoint` currently takes one `--tenant`. Enumerating tenants needs a role that can read across them; deferred until the background-job host exists. |
 | HSM / key vault signing backend | `keygen` produces an exportable development key. Production signing must move behind PKCS#11 or a key vault before any customer data is signed. |
