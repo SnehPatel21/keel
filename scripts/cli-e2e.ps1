@@ -26,8 +26,6 @@ function Pass($m) { Write-Host "PASS: $m" -ForegroundColor Green }
 
 Push-Location $repoRoot
 try {
-    Remove-Item $keyDir -Recurse -Force -ErrorAction SilentlyContinue
-
     Step '0. seed audit events on the clean tenant'
     $seed = @"
 begin;
@@ -44,9 +42,18 @@ commit;
     $seed | & psql -h $env:PGHOST -p $env:PGPORT -U keel_app -d $env:PGDATABASE -X -q -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) { Fail 'seeding failed'; return }
 
-    Step '1. keygen'
-    dotnet run --project src/Keel.Cli --no-build -- keygen --out $keyDir
-    if ($LASTEXITCODE -ne 0) { Fail 'keygen failed'; return }
+    Step '1. keygen (reused across runs)'
+    # The key is generated once and kept. Regenerating it every run would make
+    # this script fail against an existing database, because checkpoints signed
+    # by a previous run's key would correctly no longer verify -- which is the
+    # signing scheme working, not a defect. A real site also keeps one signing
+    # key across many checkpoints.
+    if (-not (Test-Path $keyDir) -or -not (Get-ChildItem "$keyDir\*.key.pem" -ErrorAction SilentlyContinue)) {
+        dotnet run --project src/Keel.Cli --no-build -- keygen --out $keyDir
+        if ($LASTEXITCODE -ne 0) { Fail 'keygen failed'; return }
+    } else {
+        Write-Host "reusing existing key in $keyDir" -ForegroundColor DarkGray
+    }
     $priv = (Get-ChildItem "$keyDir\*.key.pem").FullName
     $pub  = (Get-ChildItem "$keyDir\*.pub.pem").FullName
 

@@ -21,7 +21,8 @@ The full product and engineering plan lives outside this repo at
 | 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
 | 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
 | 5. Parameter catalog, dictionaries, template versioning | **done**, 14 tests incl. the as-of rendering gate |
-| 6–16 | not started |
+| 6. Config-as-Code: model, validate, semantic diff | **done**; `apply`/`promote` still to come |
+| 7–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -140,6 +141,44 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Config-as-Code
+
+```powershell
+keel validate [--config DIR]        # 0 clean, 2 errors
+keel diff --from DIR --to DIR       # 0 identical, 1 differences
+```
+
+```
+  ~ Parameter/steam_pressure
+      ~ alertLimits.hi  9.8 -> 9.5
+  ~ Template/boiler-hourly-round
+      ~ section general.param steam_pressure.alertHi  9.4 -> 9.2
+  = 2 resource(s) unchanged
+```
+
+**One representation.** The designer and the CLI emit the same YAML shapes
+byte-identically. Two representations would make `diff` and `promote`
+untrustworthy, and the whole approach is worthless the moment nobody trusts
+the output.
+
+**The diff is semantic, not textual.** Reindenting a file or reordering its
+YAML keys produces *no* diff. Reordering parameters within a section *does*,
+because that is the order an operator walks the form in. A textual diff gets
+both backwards, which is how config drift starts.
+
+**Unknown keys are an error, not ignored.** A typo like `percision:` would
+otherwise silently produce a template that does not do what its author wrote.
+
+**KeelExpr is compiled at validation time** against the template's own
+parameter codes, so a rule referencing `p.steam_pressur` is rejected before
+the template can be published. Without that check a typo sits in a plant for
+years looking like a working control. Expressions using `prior()` produce a
+warning that entries will defer as `PENDING_SERVER_VALIDATION`.
+
+Still to build: `apply` (creates a DRAFT version, never mutating an EFFECTIVE
+one) and `promote` (carries the approval workflow so the CLI structurally
+cannot bypass it).
 
 ## Templates are immutable versioned artifacts
 

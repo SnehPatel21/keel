@@ -27,6 +27,8 @@ public static class Program
                 "keygen"     => Keygen(Args(args)),
                 "checkpoint" => await CheckpointAsync(Args(args)),
                 "verify"     => await VerifyAsync(Args(args)),
+                "validate"   => Validate(Args(args)),
+                "diff"       => Diff(Args(args)),
                 "--help" or "-h" or "help" or null => Usage(0),
                 _ => Usage(2, $"Unknown command '{args[0]}'.")
             };
@@ -79,6 +81,16 @@ public static class Program
               keel verify     --tenant UUID [--pubkey PUBLIC.pem] [--from N] [--to N]
                   Recompute the audit hash chain and verify checkpoint signatures.
                   Exit code 0 = intact, 3 = tampering detected.
+
+              keel validate   [--config DIR]
+                  Validate a config-as-code tree: schema, reference integrity,
+                  limit nesting, and KeelExpr compilation against the template's
+                  own parameter codes. Exit 0 = clean, 2 = errors.
+
+              keel diff       --from DIR --to DIR
+                  Semantic diff between two config trees. Reformatting produces
+                  no diff; reordering parameters within a section does.
+                  Exit 0 = identical, 1 = differences.
 
             Connection is read from PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE,
             or from --conn.
@@ -387,6 +399,49 @@ public static class Program
         }
         Console.WriteLine($"TAMPERING DETECTED: {problems} problem(s).");
         return 3;
+    }
+
+    // ------------------------------------------------------ config-as-code
+
+    private static int Validate(Dictionary<string, string> a)
+    {
+        var dir = a.GetValueOrDefault("config") ?? "config";
+        var set = Keel.Config.ConfigLoader.LoadDirectory(dir);
+        var diags = Keel.Config.ConfigValidator.Validate(set);
+
+        var errors = diags.Count(d => d.Severity == "ERROR");
+        var warnings = diags.Count(d => d.Severity == "WARNING");
+
+        foreach (var d in diags.OrderBy(d => d.Severity, StringComparer.Ordinal)
+                               .ThenBy(d => d.ResourceRef, StringComparer.Ordinal))
+            Console.WriteLine(d);
+
+        Console.WriteLine();
+        Console.WriteLine($"{set.Count} resource(s), {errors} error(s), {warnings} warning(s)");
+        return errors > 0 ? 2 : 0;
+    }
+
+    private static int Diff(Dictionary<string, string> a)
+    {
+        var from = Keel.Config.ConfigLoader.LoadDirectory(Require(a, "from"));
+        var to   = Keel.Config.ConfigLoader.LoadDirectory(Require(a, "to"));
+
+        var changes = Keel.Config.ConfigDiff.Compare(from, to);
+        var changed = changes.Where(c => c.Kind != Keel.Config.ChangeKind.Unchanged).ToList();
+
+        foreach (var c in changed) Console.WriteLine(c);
+
+        var unchanged = changes.Count - changed.Count;
+        if (unchanged > 0) Console.WriteLine($"  = {unchanged} resource(s) unchanged");
+
+        Console.WriteLine();
+        Console.WriteLine(changed.Count == 0
+            ? "No changes."
+            : $"{changed.Count} resource(s) changed.");
+
+        // Exit 1 signals "there are differences", the convention diff tools
+        // use, so this composes in a shell pipeline or a CI gate.
+        return changed.Count == 0 ? 0 : 1;
     }
 
     // --------------------------------------------------------------- utils

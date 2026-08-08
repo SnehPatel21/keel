@@ -1,0 +1,35 @@
+apiVersion: keel/v1
+kind: Template
+metadata:
+  code: boiler-hourly-round
+  name: Boiler House - Hourly Round
+  category: Operations
+spec:
+  schedule: 3x8-continental/hourly
+  signatures:
+    - step: PERFORM
+      meaning: Performed By
+      roles: [OPERATOR]
+    - step: VERIFY
+      meaning: Verified By
+      roles: [SHIFT_INCHARGE]
+      distinctFromPreviousSigner: true
+  sections:
+    - code: general
+      title: General
+      parameters:
+        - ref: steam_pressure
+          overrides: { alertHi: 9.2 }
+        - ref: drum_level
+          requiredWhen: "p.steam_pressure > 5"
+
+    - code: per_boiler
+      title: Per-Boiler Readings
+      repeat:
+        mode: PER_ASSET
+        assetFilter:
+          type: BOILER
+          under: knd.area_boiler
+      parameters:
+        - ref: drum_level
+          visibleWhen: "asset.criticality == 'A'"

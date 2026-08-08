@@ -1,0 +1,9 @@
+apiVersion: keel/v1
+kind: Uom
+metadata:
+  code: bar
+  name: bar
+spec:
+  dimension: PRESSURE
+  siFactor: 100000
+  siOffset: 0

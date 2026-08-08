@@ -1,0 +1,25 @@
+apiVersion: keel/v1
+kind: Parameter
+metadata:
+  code: steam_pressure
+  name: Steam Pressure
+spec:
+  dataType: NUMERIC
+  uom: bar
+  precision: 2
+  specLimits:   { lo: 0,   hi: 12 }
+  actionLimits: { hi: 10.5 }
+  alertLimits:  { hi: 9.5 }
+  synonyms: [main steam pressure, header pressure, MS pressure]
+---
+apiVersion: keel/v1
+kind: Parameter
+metadata:
+  code: drum_level
+  name: Drum Level
+spec:
+  dataType: NUMERIC
+  uom: bar
+  precision: 1
+  specLimits:  { lo: 20, hi: 80 }
+  alertLimits: { lo: 35, hi: 70 }

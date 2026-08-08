@@ -128,11 +128,29 @@ Append to this file as you go. Ten minutes a week.
 | A plpgsql block with an `EXCEPTION` clause rolls back **every** statement it executed, not just the failing one | Found when a status transition issued before a deliberately-failing statement silently reverted. Relevant to any test that sets up state inside a `DO` block that also catches. |
 | An exclusion constraint was chosen over PG18's temporal primary key for `template_version` | A composite temporal key `(template_id, effective_period WITHOUT OVERLAPS)` would push both columns into every foreign key referencing a version — sections, template parameters, and eventually every captured value. Identical guarantee, worse ergonomics. `asset_location` in 0004 uses the temporal PK, where it fits. |
 
+## 2026-08-08 — Config-as-Code (build-order item 6, partial)
+
+| Decision | Public source |
+|---|---|
+| Exactly one canonical representation, emitted identically by the designer and the CLI | Not compliance-derived, but load-bearing for 11.10(k): a change-control trail over configuration is only meaningful if two tools cannot disagree about what the configuration *is*. |
+| Unknown YAML keys are an error rather than ignored | ALCOA "Accurate". A silently-ignored `percision:` produces a template that does not do what its author wrote and that no review would catch. |
+| KeelExpr compiled at validation time against the template's own parameter codes | 21 CFR 11.10(f) operational checks. A rule that cannot fire is not a control, and a typo in a parameter code is indistinguishable from a working rule at runtime. |
+| Diff is semantic: YAML formatting invisible, parameter order significant | Parameter order is the order an operator physically walks the round in, so it is process-relevant configuration; YAML indentation is not. |
+| Signature meanings restricted to a controlled vocabulary | 21 CFR 11.50(a)(3): the signature manifestation must state the meaning (review, approval, responsibility, authorship) associated with the signature. Free text would not be controllable. |
+
+### Engineering notes (not compliance-derived)
+
+| Note | Source |
+|---|---|
+| A strict YamlDotNet deserialiser cannot also read a `kind` probe: every other key legitimately belongs to a type not yet selected. Two deserialisers are required — a lenient one for the probe, a strict one for the resource. | Found by the whole config suite failing on "Property 'metadata' not found on type KindProbe". |
+| An abstract computed property gives the deserialiser nowhere to put the corresponding YAML key. `Kind` is now a settable bound property, with `ExpectedKind` as the type's own identity and a loader check that the two agree. | Found by "Property 'kind' not found on type ParameterResource". |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
-| KeelExpr references in `visible_when` / `required_when` / `calc_expr` are stored but not yet validated at publish time | `KeelExpression.Compile` with the template's parameter codes must run in `publish_template_version`'s path before a version can become EFFECTIVE. Until then a template can be published containing a rule that will never fire — exactly what the compile-time check exists to prevent. |
+| ~~KeelExpr references validated at publish time~~ | **Closed 2026-08-08** by `ConfigValidator`, which compiles every `visibleWhen` / `requiredWhen` / `computed` against the template's own parameter codes. Still needs wiring into the server-side publish path once `apply` exists, so a template created through the API rather than the CLI cannot bypass it. |
+| `keel apply` and `keel promote` | The compliance-critical half of config-as-code: `apply` must create a DRAFT rather than mutating an EFFECTIVE version, and `promote` must carry the approval workflow so the CLI structurally cannot bypass it. Build-order item 6, remaining. |
 | Multi-tenant checkpoint scheduling | `keel checkpoint` currently takes one `--tenant`. Enumerating tenants needs a role that can read across them; deferred until the background-job host exists. |
 | HSM / key vault signing backend | `keygen` produces an exportable development key. Production signing must move behind PKCS#11 or a key vault before any customer data is signed. |
