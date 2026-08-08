@@ -21,7 +21,7 @@ The full product and engineering plan lives outside this repo at
 | 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
 | 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
 | 5. Parameter catalog, dictionaries, template versioning | **done**, 14 tests incl. the as-of rendering gate |
-| 6. Config-as-Code: model, validate, semantic diff | **done**; `apply`/`promote` still to come |
+| 6. Config-as-Code: validate, diff, apply, promote | **done**, 9-step end-to-end |
 | 7–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
@@ -145,8 +145,10 @@ retrospectively, so an unattributable change must not be allowed to exist.
 ## Config-as-Code
 
 ```powershell
-keel validate [--config DIR]        # 0 clean, 2 errors
-keel diff --from DIR --to DIR       # 0 identical, 1 differences
+keel validate [--config DIR]                       # 0 clean, 2 errors
+keel diff --from DIR --to DIR                      # 0 identical, 1 differences
+keel apply   --tenant U --actor U [--config DIR] [--reason TEXT]
+keel promote --tenant U --actor U --approver U --template CODE
 ```
 
 ```
@@ -176,9 +178,17 @@ the template can be published. Without that check a typo sits in a plant for
 years looking like a working control. Expressions using `prior()` produce a
 warning that entries will defer as `PENDING_SERVER_VALIDATION`.
 
-Still to build: `apply` (creates a DRAFT version, never mutating an EFFECTIVE
-one) and `promote` (carries the approval workflow so the CLI structurally
-cannot bypass it).
+**`apply` never mutates a published version.** It creates a DRAFT. Publishing
+is a separate act requiring an approver distinct from the author, and that
+distinctness is a database `CHECK` constraint — so calling the API directly
+instead of the CLI does not get around it. The claim you make to a QA auditor
+is therefore a property of the code path, not a promise in a procedure.
+`scripts/config-e2e.ps1` step 6 asserts the effective version's `source_hash`
+is byte-identical before and after applying a change.
+
+`apply` is idempotent: re-applying identical config produces no new draft, and
+re-applying over an existing draft replaces its content rather than stacking
+versions — a draft has not been relied on by anyone, a published version has.
 
 ## Templates are immutable versioned artifacts
 

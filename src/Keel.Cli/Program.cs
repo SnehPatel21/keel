@@ -29,6 +29,8 @@ public static class Program
                 "verify"     => await VerifyAsync(Args(args)),
                 "validate"   => Validate(Args(args)),
                 "diff"       => Diff(Args(args)),
+                "apply"      => await ApplyAsync(Args(args)),
+                "promote"    => await PromoteAsync(Args(args)),
                 "--help" or "-h" or "help" or null => Usage(0),
                 _ => Usage(2, $"Unknown command '{args[0]}'.")
             };
@@ -91,6 +93,15 @@ public static class Program
                   Semantic diff between two config trees. Reformatting produces
                   no diff; reordering parameters within a section does.
                   Exit 0 = identical, 1 = differences.
+
+              keel apply      --tenant UUID --actor UUID [--config DIR] [--reason TEXT]
+                  Apply configuration. Template changes land as DRAFT versions;
+                  a published version is NEVER modified.
+
+              keel promote    --tenant UUID --actor UUID --approver UUID
+                              --template CODE [--effective-from ISO8601]
+                  Publish the latest DRAFT. The approver must differ from the
+                  author, enforced by a database constraint.
 
             Connection is read from PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE,
             or from --conn.
@@ -442,6 +453,120 @@ public static class Program
         // Exit 1 signals "there are differences", the convention diff tools
         // use, so this composes in a shell pipeline or a CI gate.
         return changed.Count == 0 ? 0 : 1;
+    }
+
+    private static async Task<int> ApplyAsync(Dictionary<string, string> a)
+    {
+        var tenant = Guid.Parse(Require(a, "tenant"));
+        var actor  = Guid.Parse(Require(a, "actor"));
+        var dir    = a.GetValueOrDefault("config") ?? "config";
+        var reason = a.GetValueOrDefault("reason");
+
+        var set = Keel.Config.ConfigLoader.LoadDirectory(dir);
+        var errors = Keel.Config.ConfigValidator.Validate(set)
+                         .Where(d => d.Severity == "ERROR").ToList();
+        if (errors.Count > 0)
+        {
+            foreach (var e in errors) Console.Error.WriteLine(e);
+            Console.Error.WriteLine($"\nRefusing to apply: {errors.Count} validation error(s).");
+            return 2;
+        }
+
+        await using var ds = DataSource(a);
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetContextAsync(conn, tenant, actor, a.GetValueOrDefault("actor-name") ?? "keel apply");
+
+        var outcomes = await ConfigApply.ApplyAsync(conn, tx, set, tenant, actor, reason);
+        await tx.CommitAsync();
+
+        foreach (var o in outcomes)
+            Console.WriteLine($"  {o.ResourceRef,-42} {o.Action}" +
+                              (o.Detail is null ? "" : $"  ({o.Detail})"));
+
+        Console.WriteLine();
+        Console.WriteLine("Template changes land as DRAFT versions. Nothing is in force until");
+        Console.WriteLine("`keel promote` publishes them with a distinct approver.");
+        return 0;
+    }
+
+    private static async Task<int> PromoteAsync(Dictionary<string, string> a)
+    {
+        var tenant   = Guid.Parse(Require(a, "tenant"));
+        var actor    = Guid.Parse(Require(a, "actor"));
+        var approver = Guid.Parse(Require(a, "approver"));
+        var code     = Require(a, "template");
+        var from     = a.TryGetValue("effective-from", out var ef)
+                     ? DateTimeOffset.Parse(ef) : DateTimeOffset.UtcNow;
+
+        await using var ds = DataSource(a);
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetContextAsync(conn, tenant, actor, a.GetValueOrDefault("actor-name") ?? "keel promote");
+
+        Guid versionId; int version;
+        await using (var cmd = new NpgsqlCommand("""
+            select v.id, v.version
+              from keel.template_version v
+              join keel.template t on t.id = v.template_id
+             where t.code = @code and v.status = 'DRAFT'
+             order by v.version desc limit 1;
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("code", code);
+            await using var r = await cmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync())
+            {
+                Console.Error.WriteLine($"No DRAFT version of '{code}' to promote.");
+                return 2;
+            }
+            versionId = r.GetGuid(0);
+            version = r.GetInt32(1);
+        }
+
+        // IN_REVIEW then APPROVED then publish. The approver must differ from
+        // the author -- enforced by a database constraint, so this cannot be
+        // bypassed by calling the API directly instead of the CLI.
+        await Exec(conn, tx, "update keel.template_version set status='IN_REVIEW' where id=@v",
+                   ("v", versionId));
+        await Exec(conn, tx,
+            "update keel.template_version set status='APPROVED', approved_by=@a, approved_at=now() where id=@v",
+            ("a", approver), ("v", versionId));
+
+        await using (var cmd = new NpgsqlCommand(
+            "select id from keel.publish_template_version(@v, @a, @f);", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("v", versionId);
+            cmd.Parameters.AddWithValue("a", approver);
+            cmd.Parameters.AddWithValue("f", from.UtcDateTime);
+            await cmd.ExecuteScalarAsync();
+        }
+
+        await tx.CommitAsync();
+        Console.WriteLine($"{code} v{version} is EFFECTIVE from {from:u}, approved by {approver}.");
+        return 0;
+    }
+
+    private static async Task Exec(NpgsqlConnection c, NpgsqlTransaction tx,
+                                   string sql, params (string, object)[] ps)
+    {
+        await using var cmd = new NpgsqlCommand(sql, c, tx);
+        foreach (var (n, v) in ps) cmd.Parameters.AddWithValue(n, v);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task SetContextAsync(NpgsqlConnection conn, Guid tenant, Guid actor, string name)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            select set_config('app.tenant_id', @t, true),
+                   set_config('app.actor_id', @a, true),
+                   set_config('app.actor_printed_name', @n, true),
+                   set_config('app.source', 'CLI', true);
+            """, conn);
+        cmd.Parameters.AddWithValue("t", tenant.ToString());
+        cmd.Parameters.AddWithValue("a", actor.ToString());
+        cmd.Parameters.AddWithValue("n", name);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     // --------------------------------------------------------------- utils

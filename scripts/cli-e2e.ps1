@@ -169,3 +169,6 @@ finally {
 Write-Host ''
 if ($failures -gt 0) { Write-Host "$failures CLI e2e check(s) FAILED" -ForegroundColor Red; exit 1 }
 Write-Host 'CLI END-TO-END PASSED' -ForegroundColor Green
+# Explicit: steps 4, 5 and 5b deliberately end in exit code 3. Without this
+# the script would report those intended detections as its own failure.
+exit 0

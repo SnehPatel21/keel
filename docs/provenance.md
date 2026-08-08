@@ -150,7 +150,8 @@ Append to this file as you go. Ten minutes a week.
 | Item | Blocking what |
 |---|---|
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
-| ~~KeelExpr references validated at publish time~~ | **Closed 2026-08-08** by `ConfigValidator`, which compiles every `visibleWhen` / `requiredWhen` / `computed` against the template's own parameter codes. Still needs wiring into the server-side publish path once `apply` exists, so a template created through the API rather than the CLI cannot bypass it. |
-| `keel apply` and `keel promote` | The compliance-critical half of config-as-code: `apply` must create a DRAFT rather than mutating an EFFECTIVE version, and `promote` must carry the approval workflow so the CLI structurally cannot bypass it. Build-order item 6, remaining. |
+| ~~KeelExpr references validated at publish time~~ | **Closed 2026-08-08.** `ConfigValidator` compiles every `visibleWhen` / `requiredWhen` / `computed` against the template's own parameter codes, and `keel apply` refuses to write anything if validation reports errors. |
+| ~~`keel apply` and `keel promote`~~ | **Closed 2026-08-08.** Asserted end to end in `scripts/config-e2e.ps1`. |
+| A server-side API that creates templates without going through `keel apply` | Would need the same validation gate. Today the only write path is the CLI, so the gate holds; that stops being true the moment a web designer exists. |
 | Multi-tenant checkpoint scheduling | `keel checkpoint` currently takes one `--tenant`. Enumerating tenants needs a role that can read across them; deferred until the background-job host exists. |
 | HSM / key vault signing backend | `keygen` produces an exportable development key. Production signing must move behind PKCS#11 or a key vault before any customer data is signed. |

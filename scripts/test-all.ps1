@@ -1,4 +1,4 @@
-# Runs every suite. This is the command CI runs and the one to run before a
+﻿# Runs every suite. This is the command CI runs and the one to run before a
 # commit.
 #
 # The KCF conformance fixture is executed by BOTH the PostgreSQL suite and the
@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $failed   = 0
 
-Write-Host "`n########## 1/4  regenerate conformance fixtures ##########" -ForegroundColor Magenta
+Write-Host "`n########## 1/5  regenerate conformance fixtures ##########" -ForegroundColor Magenta
 python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -ForegroundColor Red; $failed++ }
 python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
@@ -36,7 +36,7 @@ if ($drifted) {
     $failed++
 }
 
-Write-Host "`n########## 2/4  database suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 2/5  database suite ##########" -ForegroundColor Magenta
 if ($Recreate) {
     & (Join-Path $PSScriptRoot 'db-migrate.ps1') -Recreate
 } else {
@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { $failed++ }
 & (Join-Path $PSScriptRoot 'db-test.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 3/4  .NET suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3/5  .NET suite ##########" -ForegroundColor Magenta
 Push-Location $repoRoot
 dotnet test --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
@@ -55,8 +55,12 @@ dotnet build src/Keel.Cli --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
-Write-Host "`n########## 4/4  CLI end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 4/5  audit CLI end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'cli-e2e.ps1')
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
+Write-Host "`n########## 5/5  config-as-code end-to-end ##########" -ForegroundColor Magenta
+& (Join-Path $PSScriptRoot 'config-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
 Write-Host ''
