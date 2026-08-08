@@ -25,7 +25,8 @@ The full product and engineering plan lives outside this repo at
 | 7. Entry + value capture, limits, PER_ASSET expansion | **done**, 13 tests |
 | 8. DST-safe shift + round scheduling | **done**, 12 tests incl. the 9h/7h gate |
 | 9a. Dart `keel_core`: KCF + KeelExpr on device | **done**, 193 tests; both fixtures now multi-implementation |
-| 9b. Offline outbox, sync ledger, Flutter app | not started |
+| 9b. Offline sync protocol + device registry + sync ledger | **done** (server side), 11 tests |
+| 9c. Flutter app on top of the protocol | not started |
 | 10–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
@@ -145,6 +146,46 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Offline sync
+
+A device holds an **append-only outbox**. Every operation carries a
+client-generated UUIDv7 and the server does `INSERT ... ON CONFLICT DO
+NOTHING` on the receipt *before* doing anything else. That one statement gives
+exactly-once semantics over an at-least-once transport: a phone that loses the
+response and retries gets the stored receipt back, not a second entry.
+
+**No CRDTs, no last-write-wins.** Two operators recording the same parameter
+are not a merge conflict, they are **two facts**. LWW would silently overwrite
+a supervisor's correction with a technician's reading when the timestamps are
+close — exactly what 11.10(e) forbids. Test Y3 records 9.8 bar and 8.4 bar for
+the same parameter at the same minute from two devices and asserts both stand.
+
+Every operation gets a **typed receipt**, never a bare 200:
+
+| Status | Meaning |
+|---|---|
+| `ACCEPTED` | applied |
+| `WAITING` | a predecessor has not arrived; nothing applied, device retries |
+| `REJECTED` | terminal, with a code and a message a technician can act on |
+
+A receipt is immutable once it leaves `WAITING`, so a device can **always**
+re-read what happened to an operation. Nothing is ever silently dropped —
+which is the failure behind the "sometimes the work being done by users
+doesn't save" complaints in the incumbent review corpus.
+
+Other decisions worth stating:
+
+- **Clock skew is flagged, never rejected.** A device four hours out still
+  syncs; the entry carries `clock_suspect` and the measured skew. Refusing the
+  write would lose field data, and losing field data is how you lose the
+  plant's trust.
+- **A device counter that goes backwards quarantines the device.** That means
+  a reinstall or tampered storage, and its ordering can no longer be trusted.
+- **An unregistered device is refused** (11.10(h) device checks) — and the
+  attempt is still written to the ledger, because 11.300(d) wants attempted
+  unauthorised use detected and reported. `operation_receipt` deliberately has
+  no foreign key to `device` for exactly that reason.
 
 ## Three implementations, one specification
 

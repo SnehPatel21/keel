@@ -220,10 +220,30 @@ Append to this file as you go. Ten minutes a week.
 |---|---|
 | `\d` is not a valid **KeelExpr string escape**, so a pattern needing a backslash must be written `'BLR-\\d+'` in expression source. The lexer rejects `'BLR-\d+'` before the pattern guard ever sees it. | Found by the new fixture case failing in .NET — a genuine two-layer escaping subtlety now pinned by both a passing and a failing case. |
 
+## 2026-08-08 — Offline sync protocol (build-order item 9b)
+
+| Decision | Public source |
+|---|---|
+| Append-only outbox with client-generated UUIDv7 and `INSERT ... ON CONFLICT DO NOTHING` on the receipt | Exactly-once over an at-least-once transport. A retry returns the stored receipt rather than re-applying, which is what makes an offline device safe to retry indefinitely. |
+| **No CRDTs and no last-write-wins.** Concurrent readings are two facts | 21 CFR 11.10(e): record changes shall not obscure previously recorded information. LWW would overwrite a supervisor's correction with a technician's reading when timestamps are close. Asserted by test Y3. |
+| Typed receipts (`ACCEPTED` / `WAITING` / `REJECTED`) rather than a bare HTTP 200, immutable once terminal | The documented failure mode across incumbent products is silent loss — "sometimes the work being done by users doesn't save". A device must always be able to re-read what happened to an operation. |
+| Clock skew flagged, never rejected; both device and server times retained | ALCOA "Contemporaneous" and "Original". Server time is authoritative; device time is metadata an auditor will ask about. Refusing a skewed write would lose field data. |
+| A device counter that regresses quarantines the device | Indicates reinstall or tampered storage, after which the device's own ordering cannot be trusted. The monotonic counter, not the wall clock, is the authoritative device ordering. |
+| Unregistered devices refused, and the attempt still recorded | 21 CFR 11.10(h) device checks to validate the source of data input; 11.300(d) requires attempted unauthorised use to be detected and reported. |
+| `operation_receipt.device_id` has **no** foreign key to `device` | Deliberate. A referential constraint would make the ledger silent about the one class of event it most needs to show — an attempt from an unregistered device. |
+
+### Engineering note
+
+| Note | Source |
+|---|---|
+| The idempotency check must be the **first** thing `ingest_operation` does, before device validation or dependency resolution. Any earlier side effect would run twice on a retry. | Design consequence, pinned by test Y2. |
+
 ### Open items
 
 | Item | Blocking what |
-|---|---| **Closed 2026-08-08** by `PatternGuard`. The timeout was the wrong fix: a timeout is not a specification, because the result would depend on machine speed and Dart cannot express one at all. Both implementations now enforce a restricted pattern grammar at compile time, so matching is linear, deterministic and identical. |
+|---|---|
+| A resolved `WAITING` operation is flipped to `REJECTED / RESUBMIT_REQUIRED` rather than applied | The payload is not stored on the receipt, so the server cannot replay it once dependencies arrive. Honest but clumsy: the device must resubmit. Storing the payload would let it self-heal, at the cost of holding operation data twice. Decide before the Flutter client is written. |
+| Attachment upload path | The plan requires an entry to be acceptable with attachments still uploading, but **not signable** until they are present. Not yet built. | **Closed 2026-08-08** by `PatternGuard`. The timeout was the wrong fix: a timeout is not a specification, because the result would depend on machine speed and Dart cannot express one at all. Both implementations now enforce a restricted pattern grammar at compile time, so matching is linear, deterministic and identical. |
 | Shift materialisation has no scheduled job | Like partitions, instances are created on demand. A plant needs them materialised ahead of time so rounds exist before the shift starts. |
 | Partition creation is on-demand via `keel.ensure_value_partition()` | Needs a scheduled job to pre-create partitions ahead of time; a write into an uncreated month currently fails rather than auto-creating. |
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |
