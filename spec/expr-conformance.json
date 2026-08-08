@@ -323,6 +323,36 @@
       "expect": "false"
     },
     {
+      "name": "matches-alternation",
+      "expr": "matches('def', 'abc|def')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-group-repeat",
+      "expr": "matches('ababab', '(ab)+')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-escape-class",
+      "expr": "matches('BLR-01', 'BLR-\\\\d+')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-dot",
+      "expr": "matches('ab', 'a.')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-negated-class",
+      "expr": "matches('x', '[^0-9]')",
+      "expect": "true"
+    },
+    {
+      "name": "matches-optional",
+      "expr": "matches('color', 'colou?r')",
+      "expect": "true"
+    },
+    {
       "name": "string-equality",
       "expr": "asset.type == 'BOILER'",
       "expect": "true"
@@ -440,6 +470,66 @@
     {
       "name": "empty",
       "expr": "   ",
+      "error": "compile"
+    },
+    {
+      "name": "matches-bad-string-escape",
+      "expr": "matches('a', '\\d')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-nested-quantifier",
+      "expr": "matches('a', '(a+)+')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-quantified-alt",
+      "expr": "matches('a', '(a|aa)+')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-stacked-quantifier",
+      "expr": "matches('a', 'a**')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-counted-repetition",
+      "expr": "matches('a', 'a{2,3}')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-lookahead",
+      "expr": "matches('a', '(?=a)a')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-noncapturing-group",
+      "expr": "matches('a', '(?:a)')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-bad-escape",
+      "expr": "matches('a', '\\p{L}')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-unterminated-group",
+      "expr": "matches('a', '(a')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-unterminated-class",
+      "expr": "matches('a', '[a')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-empty-class",
+      "expr": "matches('a', '[]')",
+      "error": "compile"
+    },
+    {
+      "name": "matches-nothing-to-repeat",
+      "expr": "matches('a', '+a')",
       "error": "compile"
     },
     {

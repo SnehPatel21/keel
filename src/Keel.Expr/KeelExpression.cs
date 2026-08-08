@@ -89,6 +89,16 @@ public sealed class KeelExpression
                 if (!KnownFunctions.Contains(c.Name))
                     throw new ExprCompileException($"Unknown function '{c.Name}'.");
                 if (c.Name == "prior") requiresServer = true;
+
+                // Validate a literal matches() pattern now, so an unsafe
+                // pattern is caught when the template is authored rather than
+                // when an operator is halfway through a round.
+                if (c.Name == "matches" && c.Args.Count == 2 &&
+                    c.Args[1] is LiteralNode { Value.Kind: ExprKind.String } lit)
+                {
+                    PatternGuard.Validate(lit.Value.AsString);
+                }
+
                 foreach (var arg in c.Args) Walk(arg, refs, ref requiresServer);
                 break;
         }

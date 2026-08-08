@@ -236,21 +236,21 @@ internal sealed class Evaluator(IExprContext ctx)
             ? d
             : throw new ExprEvaluationException($"{fn}(): '{s}' is not an RFC 3339 timestamp.");
 
-    private static readonly TimeSpan RegexBudget = TimeSpan.FromMilliseconds(100);
-
     private static bool MatchesAnchored(string input, string pattern)
     {
-        // Anchored, and with a timeout. An operator must never be able to hang
-        // a round on a catastrophically backtracking pattern in a template.
+        // The pattern is restricted to a subset that cannot backtrack
+        // exponentially (spec/keel-expr.md), validated here as well as at
+        // compile time because a pattern can in principle be computed rather
+        // than written as a literal.
+        //
+        // No timeout: a timeout is not a specification. It would make the
+        // result depend on machine speed, and Dart's RegExp cannot express one
+        // at all, so the two implementations would disagree by construction.
+        PatternGuard.Validate(pattern);
+
         try
         {
-            return Regex.IsMatch(input, "^(?:" + pattern + ")$",
-                                 RegexOptions.CultureInvariant, RegexBudget);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            throw new ExprEvaluationException(
-                $"matches(): pattern '{pattern}' exceeded the evaluation budget.");
+            return Regex.IsMatch(input, "^(?:" + pattern + ")$", RegexOptions.CultureInvariant);
         }
         catch (ArgumentException ex)
         {

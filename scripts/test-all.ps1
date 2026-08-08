@@ -21,20 +21,14 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -Foregro
 python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'expr fixture generation FAILED' -ForegroundColor Red; $failed++ }
 
-# If regenerating changed a COMMITTED fixture, the working tree and the
-# published contract have diverged and the run must not silently pass.
-# `git diff` rather than `git status --porcelain`: the latter also reports
-# untracked files, which would fail the very first run before the fixture has
-# ever been committed.
+# Compare the regenerated fixtures against the committed ones CASE BY CASE.
+# The specs allow adding a case but not silently changing an existing
+# expectation, and a plain `git diff` cannot tell those apart -- it flags both,
+# which trains people to ignore it.
 Push-Location $repoRoot
-git diff --quiet -- spec/canon-conformance.json spec/canon-conformance.csv spec/expr-conformance.json
-$drifted = ($LASTEXITCODE -ne 0)
+python (Join-Path $repoRoot 'spec\tools\check_fixture_drift.py')
+if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
-if ($drifted) {
-    Write-Host 'CONFORMANCE FIXTURE DRIFT: regenerating changed the committed fixture.' -ForegroundColor Red
-    Write-Host 'Changing an existing expectation is a KCF version bump, not an edit.' -ForegroundColor Red
-    $failed++
-}
 
 Write-Host "`n########## 2/5  database suite ##########" -ForegroundColor Magenta
 if ($Recreate) {

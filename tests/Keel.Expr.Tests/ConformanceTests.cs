@@ -138,13 +138,45 @@ public class ConformanceTests
     }
 
     [Fact]
-    public void PathologicalRegexIsBudgetedNotHung()
+    public void PathologicalRegexIsRejectedAtCompileTimeNotTimedOut()
     {
-        var e = KeelExpression.Compile("matches('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!', '(a+)+b')");
-        // Either it fails fast or it returns false; what it must not do is hang.
-        try { Assert.False(e.Evaluate(Context()).AsBoolean); }
-        catch (ExprEvaluationException ex) { Assert.Contains("budget", ex.Message); }
+        // The classic exponential-backtracking shape. It is refused when the
+        // template is authored, so it can never reach a device — rather than
+        // being time-limited at evaluation, which would make the result
+        // depend on machine speed and could not be expressed in Dart at all.
+        var ex = Assert.Throws<ExprCompileException>(
+            () => KeelExpression.Compile("matches('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!', '(a+)+b')"));
+        Assert.Contains("quantifier", ex.Message);
     }
+
+    [Theory]
+    [InlineData("BLR-[0-9]+")]
+    [InlineData("abc|def")]
+    [InlineData("(ab)+")]
+    [InlineData("(abc)+|(def)+")]
+    [InlineData(@"BLR-\d+")]
+    [InlineData("colou?r")]
+    [InlineData("[^0-9]*")]
+    [InlineData("^a.*z$")]
+    public void SafePatternsAreAccepted(string pattern)
+        => PatternGuard.Validate(pattern);
+
+    [Theory]
+    [InlineData("(a+)+")]        // nested quantifier
+    [InlineData("(a|aa)+")]      // quantified alternation
+    [InlineData("(a*)*")]
+    [InlineData("a**")]          // stacked quantifier
+    [InlineData("a{2,3}")]       // counted repetition
+    [InlineData("(?=a)a")]       // lookahead
+    [InlineData("(?:a)")]        // non-capturing group
+    [InlineData("(a")]           // unterminated group
+    [InlineData("[a")]           // unterminated class
+    [InlineData("[]")]           // empty class
+    [InlineData("+a")]           // nothing to repeat
+    [InlineData(@"\p{L}")]       // unicode property
+    [InlineData("a)")]           // unmatched close
+    public void UnsafeOrUnsupportedPatternsAreRejected(string pattern)
+        => Assert.Throws<ExprCompileException>(() => PatternGuard.Validate(pattern));
 }
 
 /// <summary>Reads the fixture's context block.</summary>

@@ -126,9 +126,50 @@ silently producing a rule that never fires.
 | `coalesce(a, ...)` | first non-null, else null |
 | `isBlank(x)` | true for null and for the empty string |
 | `contains(haystack, needle)` | case-sensitive substring |
-| `matches(s, pattern)` | anchored, RE2-safe subset: literals, `.`, `*`, `+`, `?`, `[]`, `^`, `$`, `\|`, `()` |
+| `matches(s, pattern)` | anchored; pattern restricted to the safe subset below |
 | `daysBetween(a, b)` `hoursBetween(a, b)` | RFC 3339 strings, `b - a`, may be negative |
 | `prior(p.<code>, n)` | **server-only** — see below |
+
+## The `matches()` pattern subset
+
+A pattern is **validated when the expression is compiled**, not when it runs,
+and anything outside this grammar is a compile error:
+
+```
+pattern     := alternation
+alternation := concat ( '|' concat )*
+concat      := repeat*
+repeat      := atom quantifier?
+quantifier  := '*' | '+' | '?'
+atom        := literal | '.' | '^' | '$' | class | '(' alternation ')'
+class       := '[' '^'? classitem+ ']'
+classitem   := classchar ( '-' classchar )?
+escape      := '\' one of  . * + ? [ ] ( ) | \ ^ $ - d D w W s S
+```
+
+Not permitted: `{n,m}` repetition, lookahead and lookbehind, backreferences,
+named or non-capturing group syntax, inline flags, unicode property classes.
+
+**A quantifier may not be applied to a group that contains a quantifier or an
+alternation.** So `(ab)+` is fine, `(a+)+` and `(a|aa)+` are not. This is the
+rule that keeps matching linear: those two shapes are the classic sources of
+exponential backtracking.
+
+The restriction is deliberately conservative and mechanical rather than
+clever. `(abc|def)+` is rejected even though it happens to be safe, because
+deciding that in general requires prefix-overlap analysis, and a rule a
+template author cannot predict is worse than one that is occasionally strict.
+Rewrite it as `(abc)+|(def)+` or widen a character class.
+
+### Why not simply time-limit the match
+
+A timeout is not a specification. Two conforming implementations would produce
+different answers for the same input depending on how fast the machine was,
+which destroys exactly the determinism these specs exist to provide. .NET can
+express a regex timeout and Dart cannot, so relying on one would also have
+guaranteed the two implementations disagreed. Restricting the grammar makes
+the behaviour identical and machine-independent, and moves the failure to
+template approval where a human can act on it.
 
 ## `prior()` is server-only
 

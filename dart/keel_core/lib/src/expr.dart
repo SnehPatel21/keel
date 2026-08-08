@@ -10,6 +10,7 @@
 library;
 
 import 'decimal.dart';
+import 'pattern_guard.dart';
 
 /// Fixed by the spec rather than inherited from the platform, so .NET and
 /// Dart cannot disagree at their respective precision limits.
@@ -727,17 +728,15 @@ final class _Evaluator {
         '${p(u.hour)}:${p(u.minute)}:${p(u.second)}Z';
   }
 
-  /// Anchored matching.
+  /// Anchored matching over the restricted pattern subset.
   ///
-  /// NOTE: unlike the .NET implementation, Dart's RegExp offers no evaluation
-  /// timeout, so a catastrophically backtracking pattern cannot be budgeted
-  /// here. Pattern length is capped as a blunt mitigation; see the open item
-  /// in docs/provenance.md.
+  /// The pattern is validated here as well as at compile time, because a
+  /// pattern can in principle be computed rather than written as a literal.
+  /// No timeout is needed: the subset cannot backtrack exponentially, and a
+  /// timeout would make the result depend on machine speed — which Dart could
+  /// not express anyway, guaranteeing divergence from .NET.
   static bool _matchesAnchored(String input, String pattern) {
-    if (pattern.length > 512) {
-      throw ExprEvaluationException(
-          'matches(): pattern exceeds the 512 character limit.');
-    }
+    PatternGuard.validate(pattern);
     try {
       return RegExp('^(?:$pattern)\$').hasMatch(input);
     } on FormatException catch (e) {
@@ -810,6 +809,15 @@ final class KeelExpression {
             throw ExprCompileException("Unknown function '$name'.");
           }
           if (name == 'prior') requiresServer = true;
+          // Validate a literal matches() pattern now, so an unsafe pattern is
+          // caught when the template is authored rather than when an operator
+          // is halfway through a round.
+          if (name == 'matches' && args.length == 2) {
+            final second = args[1];
+            if (second is _Literal && second.value.kind == ExprKind.string) {
+              PatternGuard.validate(second.value.asString);
+            }
+          }
           args.forEach(walk);
         case _Literal():
           break;

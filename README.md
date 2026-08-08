@@ -347,6 +347,15 @@ openly defers, because the operator believes they were checked.
 Unknown parameter codes are a **compile error**, not a null. A typo would
 otherwise produce a rule that never fires, in a plant, for years.
 
+**`matches()` patterns are restricted, not time-limited.** A quantifier may
+not be applied to a group containing a quantifier or an alternation, so
+`(a+)+` and `(a|aa)+` — the classic exponential-backtracking shapes — are
+rejected when the template is authored. A timeout was the first attempt and
+was wrong: it would make the answer depend on machine speed, and Dart's
+`RegExp` cannot express one at all, so the two implementations would have
+disagreed by construction. Restricting the grammar makes matching linear,
+deterministic and identical everywhere.
+
 ## Checkpoint signing and `keel verify`
 
 ```powershell

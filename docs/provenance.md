@@ -204,11 +204,26 @@ Append to this file as you go. Ten minutes a week.
 | `BigInt.abs` is a **method** in Dart, not a getter. Calling it as a property silently yields a closure, which then stringifies into the output. | Found by the decimal suite failing with `Closure: () => _BigIntImpl`. |
 | Do **not** edit source files with PowerShell `Get-Content -Raw` / `Set-Content`. On PS 5.1 this round-trip double-encoded UTF-8 (`15–17` became `15â€"17`) and added a BOM. Use the editor tooling, or `[IO.File]::WriteAllText` with `UTF8Encoding($false)`. | Corrupted two Dart files; caught by reading the result back rather than trusting the write. |
 
+## 2026-08-08 — `matches()` pattern subset (closing the 9a divergence)
+
+| Decision | Rationale |
+|---|---|
+| Replaced the regex evaluation timeout with a **compile-time grammar restriction** in both implementations | A timeout is not a specification. The same input would produce different answers on different hardware, destroying the determinism these specs exist to provide — and Dart's `RegExp` cannot express a timeout at all, so relying on one guaranteed the two implementations would disagree. |
+| A quantifier may not be applied to a group containing a quantifier or an alternation | `(a+)+` and `(a\|aa)+` are the classic exponential-backtracking shapes. Excluding them keeps matching linear without needing to bound execution time. |
+| The rule is deliberately conservative rather than clever | `(abc\|def)+` is rejected although it is in fact safe, because deciding that in general needs prefix-overlap analysis. A rule a template author cannot predict is worse than one that is occasionally strict; the rejection message names the rewrite. |
+| Patterns validated when the expression is compiled, not when it runs | 21 CFR 11.10(k) makes templates controlled documents. An unsafe pattern is refused at authoring, so it can never reach a device and stall an operator mid-round. |
+| `spec/tools/check_fixture_drift.py` compares fixtures **case by case** instead of `git diff` | The specs allow adding a case but not silently changing an expectation. A plain diff flags both identically, which trains people to ignore the guard. The checker now reports additions as fine, and fails only on a changed expectation or a removed case — a removed case being a contract an implementation is no longer held to. |
+
+### Engineering note
+
+| Note | Source |
+|---|---|
+| `\d` is not a valid **KeelExpr string escape**, so a pattern needing a backslash must be written `'BLR-\\d+'` in expression source. The lexer rejects `'BLR-\d+'` before the pattern guard ever sees it. | Found by the new fixture case failing in .NET — a genuine two-layer escaping subtlety now pinned by both a passing and a failing case. |
+
 ### Open items
 
 | Item | Blocking what |
-|---|---|
-| `matches()` has no evaluation budget in Dart | .NET applies a 100 ms regex timeout; Dart's `RegExp` offers none, so the Dart side only caps pattern length. A catastrophically backtracking pattern in a published template could stall a round on device. Needs either a restricted pattern grammar validated at publish time, or isolate-based evaluation with a timeout. **This is a real divergence between two implementations of the same spec and should not be left indefinitely.** |
+|---|---| **Closed 2026-08-08** by `PatternGuard`. The timeout was the wrong fix: a timeout is not a specification, because the result would depend on machine speed and Dart cannot express one at all. Both implementations now enforce a restricted pattern grammar at compile time, so matching is linear, deterministic and identical. |
 | Shift materialisation has no scheduled job | Like partitions, instances are created on demand. A plant needs them materialised ahead of time so rounds exist before the shift starts. |
 | Partition creation is on-demand via `keel.ensure_value_partition()` | Needs a scheduled job to pre-create partitions ahead of time; a write into an uncreated month currently fails rather than auto-creating. |
 | Dart implementation of KCF **and KeelExpr** | Mobile offline capture and signing (build-order item 9). Both fixtures already exist; only the implementations are missing. Until Dart runs them, each fixture is a regression suite rather than an agreement proof. |

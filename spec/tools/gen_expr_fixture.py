@@ -96,6 +96,14 @@ OK = [
     ("contains-false",         "contains('boiler feed', 'Feed')", "false"),
     ("matches-anchored-true",  "matches('BLR-01', 'BLR-[0-9]+')", "true"),
     ("matches-anchored-false", "matches('BLR-01x', 'BLR-[0-9]+')", "false"),
+    ("matches-alternation",    "matches('def', 'abc|def')",       "true"),
+    ("matches-group-repeat",   "matches('ababab', '(ab)+')",      "true"),
+    # The pattern needs a literal backslash, so the KeelExpr string escapes it.
+    # '\d' on its own is not a valid KeelExpr string escape.
+    ("matches-escape-class",   r"matches('BLR-01', 'BLR-\\d+')",  "true"),
+    ("matches-dot",            "matches('ab', 'a.')",             "true"),
+    ("matches-negated-class",  "matches('x', '[^0-9]')",          "true"),
+    ("matches-optional",       "matches('color', 'colou?r')",     "true"),
     ("string-equality",        "asset.type == 'BOILER'",    "true"),
     ("string-ordering",        "asset.type < 'C'",          "true"),
     ("string-escape",          r"'a\'b'",                   "a'b"),
@@ -137,6 +145,25 @@ ERRORS = [
     ("unterminated-string",    "'abc",                       "compile"),
     ("exponent-rejected",      "1e3",                        "compile"),
     ("empty",                  "   ",                        "compile"),
+    # matches() patterns are restricted to a subset that cannot backtrack
+    # exponentially, and the restriction is enforced when the expression is
+    # COMPILED -- not when an operator is halfway through a round.
+    # '\d' is not a valid KeelExpr STRING escape; a pattern needing a
+    # backslash must write '\\d'. Caught by the lexer, before the pattern
+    # guard ever sees it.
+    ("matches-bad-string-escape",   r"matches('a', '\d')",          "compile"),
+    ("matches-nested-quantifier",   "matches('a', '(a+)+')",        "compile"),
+    ("matches-quantified-alt",      "matches('a', '(a|aa)+')",      "compile"),
+    ("matches-stacked-quantifier",  "matches('a', 'a**')",          "compile"),
+    ("matches-counted-repetition",  "matches('a', 'a{2,3}')",       "compile"),
+    ("matches-lookahead",           "matches('a', '(?=a)a')",       "compile"),
+    ("matches-noncapturing-group",  "matches('a', '(?:a)')",        "compile"),
+    ("matches-bad-escape",          r"matches('a', '\p{L}')",       "compile"),
+    ("matches-unterminated-group",  "matches('a', '(a')",           "compile"),
+    ("matches-unterminated-class",  "matches('a', '[a')",           "compile"),
+    ("matches-empty-class",         "matches('a', '[]')",           "compile"),
+    ("matches-nothing-to-repeat",   "matches('a', '+a')",           "compile"),
+
     ("divide-by-zero",         "1 / 0",                      "eval"),
     ("type-mismatch",          "'a' - 1",                    "eval"),
     ("compare-across-types",   "1 < 'a'",                    "eval"),
