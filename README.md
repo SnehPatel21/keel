@@ -28,7 +28,8 @@ The full product and engineering plan lives outside this repo at
 | 9b. Offline sync protocol + device registry + sync ledger | **done** (server side), 11 tests |
 | 9c. Flutter app on top of the protocol | not started |
 | 10. Signatures + workflow state machine | **done**, 14 tests |
-| 11–16 | not started |
+| 11. Shift handover + Handover Health | **done**, 14 tests |
+| 12–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -147,6 +148,42 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Shift handover
+
+The category-defining feature, and the one with a hard regulatory hook:
+**49 CFR 192.631(b)** requires operators to establish "a method of recording
+controller shift-changes and any hand-over of responsibility", and **(c)**
+requires them to define the *content* to be exchanged.
+
+HSE's model (OTO 96 003) has three elements and the schema implements them
+literally:
+
+1. **Preparation** — the handover opens in `DRAFT` and accretes through the
+   shift. Both timestamps are kept, so preparation *time* is measurable: a
+   handover finalised in 90 seconds is flagged, because it was not prepared.
+2. **Exchange** — outgoing signs *Responsibility Transferred*. A one-sided log
+   entry is not a handover, and the same person cannot hand over to themselves.
+3. **Cross-checking** — incoming acknowledges items **one at a time** and
+   cannot sign *Responsibility Assumed* until every one has been. A single
+   blanket signature is not a cross-check.
+
+**Auto-composition** pulls the facts from structured data already in the
+system — missed rounds, readings outside limits, entries awaiting review — so
+the operator's effort goes into judgement and exceptions, which is where the
+HSE research says the value is.
+
+**AUTO and CARRIED items cannot be deleted.** They can be annotated or marked
+not-applicable with a reason. Items silently leaving the log is the single
+most common handover failure in the literature.
+
+**Carry-forward gets louder, not quieter.** An unclosed item rolls into the
+next handover with `age_shifts` incremented, and its priority escalates at 2
+and 5 shifts until it becomes a blocking exception.
+
+`keel.handover_health` reports dual-signed rate, preparation time, items
+carried, oldest carry age and blocking exceptions — auditable KPIs no paper
+logbook can produce.
 
 ## Signatures
 

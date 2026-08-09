@@ -261,10 +261,32 @@ Append to this file as you go. Ten minutes a week.
 | psql does not interpolate `:variables` inside dollar-quoted blocks. | Found by test G3. |
 | `ALTER TABLE ... DISABLE TRIGGER` requires table ownership, so a tamper simulation as `keel_app` is impossible. G8 was rewritten to change the covered content through a legitimate application operation instead, which is both runnable and a better test. | Found by test G8. |
 
+## 2026-08-09 — Shift handover (build-order item 11)
+
+| Decision | Public source |
+|---|---|
+| A handover is a two-signature exchange, not a log entry | 49 CFR 192.631(b): operators must establish a method of recording shift changes **and any hand-over of responsibility**. HSE OTO 96 003: handover is two-way, with both parties taking joint responsibility. https://www.ecfr.gov/current/title-49/subtitle-B/chapter-I/subchapter-D/part-192/subpart-L/section-192.631 |
+| Three phases modelled literally: preparation, exchange, cross-check | HSE "Effective Shift Handover — A Literature Review" (OTO 96 003), the canonical UK regulator position. https://www.hse.gov.uk/humanfactors/topics/shift-handover.htm |
+| Incoming must acknowledge each item individually before signing | HSE element 3 is cross-checking *by* the incoming personnel. A single blanket signature does not evidence that any item was actually read. |
+| The same person cannot hand over to themselves | HSE's two-way / joint-responsibility principle. |
+| Preparation time measured and a sub-five-minute handover flagged | Measurable only because both `prepared_started_at` and `finalised_at` are kept. HSE emphasises that handover must be adequately resourced and given sufficient time. |
+| AUTO and CARRIED items cannot be deleted, only marked N/A with a reason | The most common handover failure in the literature is items silently dropping out of the log between shifts. |
+| Carry-forward increments `age_shifts` and escalates priority at 2 and 5 shifts, becoming a blocking exception | Makes a stale item louder rather than letting it fade. |
+| Handover content categories cover all fourteen HSE / API RP 1168 topics even where the source module does not exist yet | Fixing the vocabulary now means permits, isolations, overrides, alarms and incidents slot in without a schema change when item 13 lands. |
+| `keel.handover_health` exposes dual-signed rate, prep time, carry age and blocking exceptions | These are auditable KPIs a paper logbook cannot produce, and per the market research they are what a process-safety manager actually buys. |
+
+### Engineering note
+
+| Note | Source |
+|---|---|
+| `GET DIAGNOSTICS x = ROW_COUNT` assigns an integer; declaring the target as `uuid` fails at run time with "invalid input syntax for type uuid". | Found by test H2. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
+| Auto-composition covers 4 of the 14 handover categories | Permits, isolations, overrides, alarms, incidents, staffing, planned activities and materials need their source modules (build-order item 13) before they can be composed. The category vocabulary and the composer's shape already anticipate them. |
+| Blocking exceptions are hardcoded (critical or ≥5 shifts old) | The plan calls for them to be configurable per shift pattern, with overdue proof tests and expired overrides included once those modules exist. |
 | A resolved `WAITING` operation is flipped to `REJECTED / RESUBMIT_REQUIRED` rather than applied | The payload is not stored on the receipt, so the server cannot replay it once dependencies arrive. Honest but clumsy: the device must resubmit. Storing the payload would let it self-heal, at the cost of holding operation data twice. Decide before the Flutter client is written. |
 | Attachment upload path | The plan requires an entry to be acceptable with attachments still uploading, but **not signable** until they are present. Not yet built. | **Closed 2026-08-08** by `PatternGuard`. The timeout was the wrong fix: a timeout is not a specification, because the result would depend on machine speed and Dart cannot express one at all. Both implementations now enforce a restricted pattern grammar at compile time, so matching is linear, deterministic and identical. |
 | Shift materialisation has no scheduled job | Like partitions, instances are created on demand. A plant needs them materialised ahead of time so rounds exist before the shift starts. |
