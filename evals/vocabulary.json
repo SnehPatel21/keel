@@ -1,0 +1,347 @@
+{
+  "suite": "keel-vocabulary-v1",
+  "note": "scored against the DETERMINISTIC resolver, so the number does not move when a model is swapped",
+  "gate": {
+    "top1_pct": 90,
+    "top3_pct": 97
+  },
+  "catalog": [
+    {
+      "code": "steam_pressure",
+      "name": "Main steam pressure",
+      "synonyms": [
+        "MS pressure",
+        "steam header pressure",
+        "header pressure",
+        "SH pressure"
+      ],
+      "unit": "bar"
+    },
+    {
+      "code": "steam_temp",
+      "name": "Main steam temperature",
+      "synonyms": [
+        "MS temp",
+        "steam header temperature",
+        "SH temp"
+      ],
+      "unit": "degC"
+    },
+    {
+      "code": "drum_level",
+      "name": "Boiler drum level",
+      "synonyms": [
+        "drum",
+        "water level",
+        "gauge glass"
+      ],
+      "unit": "mm"
+    },
+    {
+      "code": "feedwater_temp",
+      "name": "Feedwater temperature",
+      "synonyms": [
+        "BFW temp",
+        "feed water temperature"
+      ],
+      "unit": "degC"
+    },
+    {
+      "code": "feedwater_flow",
+      "name": "Feedwater flow",
+      "synonyms": [
+        "BFW flow",
+        "feed flow"
+      ],
+      "unit": "t/h"
+    },
+    {
+      "code": "fuel_flow",
+      "name": "Fuel gas flow",
+      "synonyms": [
+        "gas flow",
+        "burner flow"
+      ],
+      "unit": "Nm3/h"
+    },
+    {
+      "code": "flue_gas_o2",
+      "name": "Flue gas oxygen",
+      "synonyms": [
+        "O2",
+        "excess oxygen",
+        "stack O2"
+      ],
+      "unit": "%"
+    },
+    {
+      "code": "economiser_out_temp",
+      "name": "Economiser outlet temperature",
+      "synonyms": [
+        "eco outlet temp",
+        "economizer outlet"
+      ],
+      "unit": "degC"
+    },
+    {
+      "code": "blowdown_done",
+      "name": "Blowdown performed",
+      "synonyms": [
+        "blow down",
+        "BD done"
+      ],
+      "unit": null
+    },
+    {
+      "code": "reactor_pressure",
+      "name": "Reactor pressure",
+      "synonyms": [
+        "vessel pressure",
+        "R1 pressure"
+      ],
+      "unit": "barg"
+    },
+    {
+      "code": "reactor_temp",
+      "name": "Reactor temperature",
+      "synonyms": [
+        "vessel temperature",
+        "R1 temp",
+        "batch temperature"
+      ],
+      "unit": "degC"
+    },
+    {
+      "code": "agitator_current",
+      "name": "Agitator motor current",
+      "synonyms": [
+        "stirrer current",
+        "agitator amps"
+      ],
+      "unit": "A"
+    },
+    {
+      "code": "jacket_temp",
+      "name": "Jacket temperature",
+      "synonyms": [
+        "cooling jacket temp"
+      ],
+      "unit": "degC"
+    },
+    {
+      "code": "tank_level",
+      "name": "Feed tank level",
+      "synonyms": [
+        "tank level",
+        "T-101 level"
+      ],
+      "unit": "%"
+    },
+    {
+      "code": "ph_value",
+      "name": "pH",
+      "synonyms": [
+        "acidity",
+        "pH reading"
+      ],
+      "unit": "pH"
+    },
+    {
+      "code": "conductivity",
+      "name": "Conductivity",
+      "synonyms": [
+        "cond",
+        "TDS"
+      ],
+      "unit": "uS/cm"
+    }
+  ],
+  "cases": [
+    {
+      "text": "MS pressure",
+      "expected_code": "steam_pressure",
+      "note": "the canonical example"
+    },
+    {
+      "text": "main steam pressure",
+      "expected_code": "steam_pressure"
+    },
+    {
+      "text": "steam header pressure",
+      "expected_code": "steam_pressure"
+    },
+    {
+      "text": "header pressure",
+      "expected_code": "steam_pressure"
+    },
+    {
+      "text": "steam_pressure",
+      "expected_code": "steam_pressure",
+      "note": "exact code"
+    },
+    {
+      "text": "MS temp",
+      "expected_code": "steam_temp"
+    },
+    {
+      "text": "steam temperature",
+      "expected_code": "steam_temp"
+    },
+    {
+      "text": "drum level",
+      "expected_code": "drum_level"
+    },
+    {
+      "text": "water level",
+      "expected_code": "drum_level"
+    },
+    {
+      "text": "gauge glass",
+      "expected_code": "drum_level",
+      "note": "operators name the instrument"
+    },
+    {
+      "text": "BFW temp",
+      "expected_code": "feedwater_temp"
+    },
+    {
+      "text": "feed water temperature",
+      "expected_code": "feedwater_temp"
+    },
+    {
+      "text": "BFW flow",
+      "expected_code": "feedwater_flow"
+    },
+    {
+      "text": "feed flow",
+      "expected_code": "feedwater_flow"
+    },
+    {
+      "text": "gas flow",
+      "expected_code": "fuel_flow"
+    },
+    {
+      "text": "burner flow",
+      "expected_code": "fuel_flow"
+    },
+    {
+      "text": "O2",
+      "expected_code": "flue_gas_o2"
+    },
+    {
+      "text": "excess oxygen",
+      "expected_code": "flue_gas_o2"
+    },
+    {
+      "text": "stack O2",
+      "expected_code": "flue_gas_o2"
+    },
+    {
+      "text": "eco outlet temp",
+      "expected_code": "economiser_out_temp",
+      "note": "British and American spellings"
+    },
+    {
+      "text": "economizer outlet",
+      "expected_code": "economiser_out_temp"
+    },
+    {
+      "text": "blow down",
+      "expected_code": "blowdown_done"
+    },
+    {
+      "text": "reactor pressure",
+      "expected_code": "reactor_pressure"
+    },
+    {
+      "text": "vessel pressure",
+      "expected_code": "reactor_pressure"
+    },
+    {
+      "text": "R1 pressure",
+      "expected_code": "reactor_pressure"
+    },
+    {
+      "text": "reactor temperature",
+      "expected_code": "reactor_temp"
+    },
+    {
+      "text": "batch temperature",
+      "expected_code": "reactor_temp"
+    },
+    {
+      "text": "R1 temp",
+      "expected_code": "reactor_temp"
+    },
+    {
+      "text": "stirrer current",
+      "expected_code": "agitator_current"
+    },
+    {
+      "text": "agitator amps",
+      "expected_code": "agitator_current"
+    },
+    {
+      "text": "agitator motor current",
+      "expected_code": "agitator_current"
+    },
+    {
+      "text": "cooling jacket temp",
+      "expected_code": "jacket_temp"
+    },
+    {
+      "text": "jacket temperature",
+      "expected_code": "jacket_temp"
+    },
+    {
+      "text": "pH",
+      "expected_code": "ph_value"
+    },
+    {
+      "text": "acidity",
+      "expected_code": "ph_value"
+    },
+    {
+      "text": "tank level",
+      "expected_code": "tank_level"
+    },
+    {
+      "text": "T-101 level",
+      "expected_code": "tank_level"
+    },
+    {
+      "text": "conductivity",
+      "expected_code": "conductivity"
+    },
+    {
+      "text": "cond",
+      "expected_code": "conductivity"
+    },
+    {
+      "text": "TDS",
+      "expected_code": "conductivity"
+    },
+    {
+      "text": "drum",
+      "expected_code": "drum_level"
+    },
+    {
+      "text": "press",
+      "expected_code": null,
+      "ambiguous": true,
+      "note": "matches several pressures"
+    },
+    {
+      "text": "temp",
+      "expected_code": null,
+      "ambiguous": true,
+      "note": "matches every temperature"
+    },
+    {
+      "text": "level",
+      "expected_code": null,
+      "ambiguous": true,
+      "note": "drum level, and any other level"
+    }
+  ]
+}

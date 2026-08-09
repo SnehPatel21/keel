@@ -299,6 +299,31 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-09 — AI tool layer and eval harness (build-order item 15)
+
+| Decision | Public source / reason |
+|---|---|
+| **The model never emits SQL.** It selects a tool and fills typed arguments. | Production text-to-SQL reaches 70–85% reliability only by exposing 5–10 curated views; semantic-layer approaches measure far higher. More to the point, there is no code path from model output to a query, so this is a property of the architecture rather than of the prompt. |
+| No tool writes; the three guarded actions all end with a human | Refusal by construction. Keeping the model on the exploration side of the validation boundary means no one ever owes a CSA validation of a language model. FDA CSA final guidance, 24 Sep 2025. |
+| `tenant_id` is not a tool argument | It is injected from the session. If a tool declared one, a model could name a tenant and the only thing between that and a cross-tenant read would be RLS — a second line of defence, not a first. |
+| A forbidden or invented argument is **refused**, not dropped | Silently dropping it lets a model's misunderstanding produce a confident answer to a different question. |
+| A timestamp without an offset is refused | Consistent with every other boundary in the system. A naive timestamp from a model is a guess about which timezone the plant is in. |
+| A requested `limit` may lower the row cap and never raise it | The cap is the server's. `truncated` travels with the data, because a truncated answer claiming to be complete is worse than no answer. |
+| Vocabulary retrieval is over the **parameter catalog**, not the DDL | In this domain the hard problem is that the operator says "MS pressure" and the tag is `steam_pressure` — a vocabulary problem, not a join problem. |
+| The resolver is lexical and deterministic, not embedding-based | Three reasons in order: (1) it can be scored, so the number does not move when a model is swapped, which is the only way to attribute a change to the model; (2) it is the floor any embedding layer must beat before a vector store in every on-prem install is earned; (3) it runs air-gapped with no GPU. |
+| The resolver returns ranked candidates, never one answer | Picking silently between "reactor pressure" and "steam pressure" reports the wrong vessel with complete confidence — worse than returning nothing, because nothing prompts a question and a wrong answer does not. |
+| The vocabulary is a **view over live configuration**, not a materialised copy | A parameter renamed this morning must be findable by its new name this afternoon. A stale vocabulary is how an assistant answers confidently about a tag that no longer exists. Asserted by I6. |
+| The AI role cannot write its own tool-call log | A compromised AI connection must not be able to forge or suppress the record of what it asked. The application writes it on the AI's behalf. Asserted by I4b and I5b. |
+| Refused calls are recorded, not dropped | 11.300(d): attempted unauthorised use is to be reported. An assistant that tried something and was refused is exactly that. |
+| The eval expectation for a bare `"press"` was **wrong and was changed** | It expected `steam_pressure`. The term genuinely matches several pressures, and forcing an answer is the failure the resolver exists to prevent. It is now an *ambiguity* case, scored separately: the correct behaviour is to offer candidates. Changing an expectation to match an implementation is normally a smell; here the implementation was right and the expectation encoded a behaviour the design rejects. |
+
+### What is not proven here
+
+| Item | Reason |
+|---|---|
+| The tool-selection score | Needs a model endpoint, and this repo does not reach out to one. What *is* asserted: every expected tool exists, every expected argument is declared by that tool, every enum value is allowed, all 28 tools have a case, and the suite is large enough that one failure cannot move the number by more than 2 points. An eval set that has rotted against the catalog reports a score about nothing. |
+| The tools' query implementations | The catalog and its guardrails are the safety-bearing part and are complete. The parameterised queries behind each tool are not yet written; the tool layer as shipped validates and logs but has nothing to execute. |
+
 ## 2026-08-09 — Edge provenance (build-order item 14)
 
 **The gate: a DDEATH covering a window marks the values in it stale.**

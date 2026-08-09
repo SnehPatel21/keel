@@ -165,3 +165,20 @@ function Invoke-Psql {
     }
     Write-Host "View invariant: every view runs with the caller's rights (security_invoker)." -ForegroundColor Green
 
+    # -----------------------------------------------------------------
+    # The AI role must be unable to write, unable to bypass RLS, and
+    # unable to hold a connection open. A grant added carelessly to a new
+    # table is how that stops being true, so it is checked every migration
+    # rather than assumed from migration 0001. See 0024.
+    # -----------------------------------------------------------------
+    $ai = Invoke-Psql -Database $env:PGDATABASE -ExtraArgs @(
+        '-t', '-A', '-F', '|', '-c', 'select problem, detail from keel.assert_ai_role_readonly();'
+    )
+    $badAi = @($ai.Output | Where-Object { "$_" -match '\S' })
+    if ($badAi.Count -gt 0) {
+        Write-Host "`nAI ROLE INVARIANT VIOLATED:" -ForegroundColor Red
+        $badAi | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+        throw "The AI role can do something it must not."
+    }
+    Write-Host "AI role invariant: read-only, NOBYPASSRLS, timed out." -ForegroundColor Green
+

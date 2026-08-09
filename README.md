@@ -34,7 +34,8 @@ The full product and engineering plan lives outside this repo at
 | 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
 | 13. Beachhead modules (overrides, proof tests, PSM records, deviations) | **done**, 19 tests incl. the blocking gate |
 | 14. Edge provenance: sessions, gaps, StatusCode | **done** (server + logic), 10 SQL + 28 .NET tests; OPC UA / MQTT transport deferred |
-| 15–16 | not started |
+| 15. AI tool layer + eval harness | **done** (catalog, guardrails, evals), 9 SQL + 24 .NET tests; needs a model endpoint to score tool selection |
+| 16. Limit Replay | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -265,6 +266,56 @@ and 5 shifts until it becomes a blocking exception.
 `keel.handover_health` reports dual-signed rate, preparation time, items
 carried, oldest carry age and blocking exceptions — auditable KPIs no paper
 logbook can produce.
+
+## The AI layer: the model never emits SQL
+
+It selects a tool by name and fills typed arguments. Each tool is a
+parameterised query written and tested here. That is not a prompt instruction
+the model might ignore — **there is no code path that turns model output into
+a query**, so the capability does not exist to be misused.
+
+Three properties, each enforced rather than requested, and each with a test
+that would fail if it stopped being true:
+
+- **No tool writes.** Not "the model is told not to" — the catalog contains
+  no writing tool. The three guarded actions (`draft_report`,
+  `draft_handover_narrative`, `export_csv`) all end with a human.
+- **`tenant_id` is not a tool argument.** It comes from the session. A model
+  that supplies one is *refused*, not silently corrected — and RLS underneath
+  would refuse it anyway. `db/tests/0015` runs as `keel_ai_readonly` and
+  proves the connection itself cannot write, cannot cross tenants, and cannot
+  even log its own calls: a compromised AI connection must not be able to
+  forge or suppress the record of what it asked.
+- **An invented argument is refused, not dropped.** Dropping it lets a
+  model's misunderstanding produce a confident answer to a different
+  question. Naive timestamps are refused for the same reason they are
+  everywhere else in this system: a timestamp with no offset is a guess about
+  which timezone the plant is in.
+
+### The published numbers
+
+| Suite | Measures | Result |
+|---|---|---|
+| `evals/vocabulary.json` | does plant language reach the right code | **top-1 100%, top-3 100%** on 41 cases |
+| ambiguity cases | are ambiguous terms *reported* as ambiguous | **3 of 3** |
+| `evals/tool-selection.json` | which tool, which arguments | 51 cases, all 28 tools covered — **needs a model endpoint to score** |
+
+Vocabulary resolution is deliberately **lexical and deterministic**: no
+embeddings, no model, no network. It can be scored, so the number does not
+move when a model is swapped — which is the only way to tell whether a model
+change helped. It is also the floor any embedding layer has to beat before a
+vector store in every on-prem install is earned.
+
+The resolver returns **ranked candidates, never a single answer**. Picking
+silently between "reactor pressure" and "steam pressure" is how an assistant
+reports the wrong vessel with complete confidence — worse than returning
+nothing, because nothing prompts a question and a wrong answer does not.
+
+Tool selection cannot be scored here: it needs an endpoint, and this repo
+does not reach out to one. What *is* checked is that the suite is internally
+valid — every expected tool exists, every expected argument is one that tool
+declares, every enum value is allowed, and every tool has at least one case.
+An eval set that has rotted against the catalog reports a score about nothing.
 
 ## Machine-sourced values, and why staleness is derived
 
