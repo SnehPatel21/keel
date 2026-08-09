@@ -72,6 +72,21 @@ if (Test-Path $dartExe) {
     $failed++
 }
 
+Write-Host "`n########## 3c/7  Flutter app widget suite ##########" -ForegroundColor Magenta
+# The shell over keel_core. Widget tests run headless, so the screens are
+# verified without a device -- what is checked is that the app tells the
+# operator the truth, not that it renders.
+$flutterExe = Join-Path (Split-Path (Split-Path $dartExe -Parent) -Parent) 'bin\flutter.bat'
+if (Test-Path $flutterExe) {
+    Push-Location (Join-Path $repoRoot 'dart\keel_app')
+    & $flutterExe test
+    if ($LASTEXITCODE -ne 0) { $failed++ }
+    Pop-Location
+} else {
+    Write-Host "Flutter not found at $flutterExe - SKIPPING." -ForegroundColor Yellow
+    $failed++
+}
+
 Write-Host "`n########## 4/7  audit CLI end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'cli-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }

@@ -1,0 +1,27 @@
+name: keel_app
+description: >-
+  Keel operator app. The capture and sync-ledger shell over keel_core, whose
+  offline behaviour is what the §C.8 acceptance matrix proves.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The only dependency, and it is our own. keel_core has no runtime
+  # dependencies of its own: this app ships into air-gapped plants, and every
+  # package is an SBOM entry somebody has to justify.
+  keel_core:
+    path: ../keel_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

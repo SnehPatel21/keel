@@ -27,7 +27,7 @@ The full product and engineering plan lives outside this repo at
 | 8. DST-safe shift + round scheduling | **done**, 12 tests incl. the 9h/7h gate |
 | 9a. Dart `keel_core`: KCF + KeelExpr on device | **done**, 193 tests; both fixtures now multi-implementation |
 | 9b. Offline sync protocol + device registry + sync ledger | **done** (server side), 11 tests |
-| 9c. Flutter app on top of the protocol | not started |
+| 9c. Device outbox, sync engine, ledger + app shell | **done**, full §C.8 matrix green (16 Dart) + 9 widget tests; HTTP transport and SQLCipher storage still to wire |
 | 10. Signatures + workflow state machine | **done**, 14 tests |
 | 11. Shift handover + Handover Health | **done**, 14 tests |
 | 12a. Inspection Export + offline verifier | **done**, 8-step end-to-end incl. offline audit-chain recomputation |
@@ -266,6 +266,56 @@ and 5 shifts until it becomes a blocking exception.
 `keel.handover_health` reports dual-signed rate, preparation time, items
 carried, oldest carry age and blocking exceptions — auditable KPIs no paper
 logbook can produce.
+
+## The device: outbox, sync engine, ledger
+
+The plan states the §C.8 test matrix **is** the acceptance criteria for
+offline sync, so that is what the gate is. All nine rows are green in
+`dart/keel_core/test/sync_matrix_test.dart`:
+
+| Row | Assertion |
+|---|---|
+| 1 | 200 entries captured in airplane mode survive a force-kill and sync with **zero loss** |
+| 2 | replaying the same outbox twice produces **zero duplicates** |
+| 3 | a connection dropped mid-batch resumes cleanly — resent, never applied twice |
+| 4 | the clock jumps back six hours; ordering is unaffected, the entry is flagged not rejected |
+| 5 | a template version effective mid-round does not change the round |
+| 6 | an attachment refused three times leaves the entry accepted and the ledger explaining |
+| 7 | a counter regression is detectable (the server quarantines the device) |
+| 8 | 4,000 operations after 30 days offline sync in 16 batches with per-item progress |
+| 9 | two devices, same asset, same parameter, same minute — **two facts, neither overwritten** |
+
+Storage and transport are both interfaces, so all of this is testable without
+a device, a network or a broker. Row 3 is the one that decides whether the
+protocol is idempotent in practice or only on paper — a real network cannot be
+made to drop a connection *between* the server applying an operation and the
+device hearing about it, and the fake can.
+
+Three things carry the design:
+
+- **Device ordering is a counter, not a clock.** A tablet whose clock jumps
+  back — an operator fixing a timezone, NTP resyncing after a week offline —
+  would otherwise emit operations that appear to precede ones already sent.
+  The counter is persisted *before* the operation, so a crash can waste a
+  number but never reuse one, and it is recovered from the operations
+  themselves if its own file is lost.
+- **Client-generated UUIDv7 is the idempotency key.** The server's whole
+  dedup is `on conflict (id) do nothing` — exactly-once semantics over an
+  at-least-once transport, in one statement.
+- **Nothing is ever mutated or deleted.** A correction is a new operation
+  carrying `supersedesId`, which is why conflict resolution mostly ceases to
+  exist.
+
+The **sync ledger** is a top-level screen, not a settings sub-page, and the
+pending count sits on the tab itself. The widget tests check that the app
+tells the operator the truth rather than that it renders — including that
+capture says **"Saved on this device"** and never "sent", because those are
+different things and a system that blurs them is one an operator eventually
+catches lying.
+
+**Still to wire:** the HTTP transport against `/sync/operations`, and
+SQLCipher-backed storage in place of the JSON-Lines file. Both are
+implementations of interfaces the matrix already exercises.
 
 ## Limit Replay
 

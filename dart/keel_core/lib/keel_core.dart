@@ -9,3 +9,12 @@ export 'src/canonical.dart';
 export 'src/decimal.dart';
 export 'src/expr.dart';
 export 'src/json_value.dart';
+
+// The offline half. Pure Dart with no Flutter and no database driver: the
+// storage and the transport are both interfaces, so the behaviour that has to
+// be right -- what the device does when the network misbehaves -- is testable
+// without a device, a network or a broker.
+export 'src/outbox.dart';
+export 'src/sync_engine.dart';
+export 'src/sync_ledger.dart';
+export 'src/uuid_v7.dart';

@@ -299,6 +299,34 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-10 — Device outbox, sync engine and ledger (build-order item 9c)
+
+**The gate: the full §C.8 test matrix.** The plan states that matrix *is* the
+acceptance criteria for offline sync; all nine rows are green.
+
+| Decision | Reason |
+|---|---|
+| The outbox and sync engine live in `keel_core` as pure Dart, with storage and transport as interfaces | What has to be right is the device's behaviour when the network misbehaves, and that is testable without a device, a network or a broker. Row 3 — a connection dropped *between* the server applying an operation and the device hearing about it — cannot be produced against a real network, and it is the row that decides whether the protocol is idempotent in practice or only on paper. |
+| Device ordering is a persisted counter, never the wall clock | A tablet whose clock jumps back six hours would otherwise emit operations that appear to precede ones already sent. Written before the operation, so a crash can waste a number but never reuse one. |
+| The counter is recovered from the operations if its own file is lost | A reinstall restored from backup would otherwise reuse sequence numbers, and the server treats a regression as tamper and quarantines the device (SQL test Y7). |
+| Client-generated UUIDv7 is the idempotency key | The server's entire dedup is `on conflict (id) do nothing`: exactly-once semantics over an at-least-once transport in one statement. Time-ordered so an outbox sorted by id is in event order even after the clock has been corrected. |
+| A batch that throws goes back to `pending` and **stops** | The link is down; hammering it helps nobody. Resending is safe because of the idempotency key, so nothing is lost by stopping. |
+| An operation sent with no receipt returns to `pending` | The server may or may not have applied it. That ambiguity is exactly what the idempotency key exists to resolve, and resending settles it either way. |
+| `REJECTED` is terminal and is not retried | Retrying forever would bury the one thing the operator needs to see. Silent drop is the failure behind "the work being done by users doesn't save" in the incumbent review corpus. |
+| The file store is append-only JSON Lines, later records superseding earlier | A crash mid-write can lose the tail but cannot corrupt what came before; a truncated final line is discarded on load rather than taking the file with it. On a device this becomes SQLite under SQLCipher — same shape, same tests. |
+| Dependencies are topologically ordered on the device | The server would park an out-of-order operation as `WAITING` and the device would have to come back. Ordering here turns a round trip into none. A cycle degrades to monotonic order rather than hanging. |
+| Capture confirms **"Saved on this device"**, never "sent" | Those are different things, and a confirmation that says "sent" when the device has no connection is the lie that costs the operator's trust the first time they check. Asserted by a widget test. |
+| The ledger is a top-level screen with the pending count on the tab | Every incumbent's version is absent or a spinner. An operator who can see eleven pending, oldest nine hours, one refused because a registration lapsed, will act. One who sees a spinner will not. |
+| Every ledger state carries a reason in words and, where there is one, a remedy | A reject code on its own tells an operator nothing and a support engineer everything, which is backwards. |
+
+### Not yet wired
+
+| Item | Reason |
+|---|---|
+| The HTTP transport against `/sync/operations` | An implementation of `SyncTransport`, which the matrix already exercises through a fake that models the server's dedup exactly. |
+| SQLCipher-backed storage | An implementation of `OutboxStore`. The JSON-Lines file has the same crash semantics and runs the same tests. |
+| QR/NFC scan, geofence, DataWedge | Device integration, and the plan is explicit that this is a hardware decision to be made against the customer's actual rugged device rather than guessed at. |
+
 ## 2026-08-10 — Limit Replay (build-order item 16)
 
 **The gate: the replay matches a hand-computed control period.**
