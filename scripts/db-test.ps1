@@ -20,6 +20,11 @@ if (-not (Test-Path $canonFixture)) {
     throw "Missing $canonFixture - regenerate with: python spec\tools\gen_canon_fixture.py"
 }
 
+$digestFixture = (Join-Path $repoRoot 'spec\audit-digest-conformance.csv') -replace '\\', '/'
+if (-not (Test-Path $digestFixture)) {
+    throw "Missing $digestFixture - regenerate with: python spec\tools\gen_audit_digest_fixture.py"
+}
+
 $TENANT_A = '00000000-0000-7000-8000-00000000000a'
 $TENANT_B = '00000000-0000-7000-8000-00000000000b'
 $ACTOR    = '00000000-0000-7000-8000-0000000000ff'
@@ -45,6 +50,16 @@ $env:PGPASSWORD = 'keel_dev_only_pw'
        -c 'delete from keel.kcf_conformance;' `
        -c "\copy keel.kcf_conformance (name, input, expected, expected_sha256) from '$canonFixture' with (format csv)"
 if ($LASTEXITCODE -ne 0) { throw "Loading the KCF conformance fixture failed (exit $LASTEXITCODE)" }
+
+# --- load the audit digest conformance fixture -----------------------------
+# Empty CSV fields become NULL, not '', so the fixture can distinguish a null
+# column from an empty string. The digest renders them identically -- which is
+# itself one of the cases -- but the loader must not decide that for it.
+& psql -h $env:PGHOST -p $env:PGPORT -U 'keel_app' -d $env:PGDATABASE -X -q `
+       -v ON_ERROR_STOP=1 `
+       -c 'delete from keel.audit_digest_conformance;' `
+       -c "\copy keel.audit_digest_conformance (name, id, event_tenant_id, entity, entity_id, entity_version, field, action, old_val, new_val, reason_code, reason_text, actor_id, actor_printed_name, actor_username, actor_role, source, device_id, ip, app_version, signature_ref, occurred_at_utc, utc_offset_min, tz_id, expected, expected_sha256, prev_hash_hex, expected_chain_hash) from '$digestFixture' with (format csv)"
+if ($LASTEXITCODE -ne 0) { throw "Loading the audit digest conformance fixture failed (exit $LASTEXITCODE)" }
 
 # --- run each test file ---------------------------------------------------
 # Files named *_asroot.sql run as the superuser. That is reserved for tests

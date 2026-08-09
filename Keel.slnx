@@ -11,6 +11,7 @@
     <Project Path="tests/Keel.Attestation.Tests/Keel.Attestation.Tests.csproj" />
     <Project Path="tests/Keel.Canonical.Tests/Keel.Canonical.Tests.csproj" />
     <Project Path="tests/Keel.Config.Tests/Keel.Config.Tests.csproj" />
+    <Project Path="tests/Keel.Export.Tests/Keel.Export.Tests.csproj" />
     <Project Path="tests/Keel.Expr.Tests/Keel.Expr.Tests.csproj" />
   </Folder>
 </Solution>

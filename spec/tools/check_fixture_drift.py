@@ -54,7 +54,17 @@ def compare(path):
     )
 
     # A version bump legitimately changes expectations wholesale.
-    version_field = "kcfVersion" if "kcfVersion" in new else "exprVersion"
+    #
+    # digestVersion is tested first because the audit digest fixture ALSO
+    # carries a kcfVersion -- it embeds KCF for the jsonb columns -- and a
+    # digest format change must not be read as an unversioned expectation
+    # change just because KCF stayed at 1.
+    if "digestVersion" in new:
+        version_field = "digestVersion"
+    elif "kcfVersion" in new:
+        version_field = "kcfVersion"
+    else:
+        version_field = "exprVersion"
     version_bumped = old.get(version_field) != new.get(version_field)
 
     problems = 0
@@ -91,7 +101,9 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     os.chdir(root)
     problems = 0
-    for p in ["spec/canon-conformance.json", "spec/expr-conformance.json"]:
+    for p in ["spec/canon-conformance.json",
+              "spec/expr-conformance.json",
+              "spec/audit-digest-conformance.json"]:
         problems += compare(p)
     if problems:
         print("\nFIXTURE DRIFT: %d problem(s)." % problems)

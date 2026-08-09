@@ -299,6 +299,25 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-09 — Audit digest v2: the fixture found a collision
+
+Written to close the "no conformance fixture" open item. It did not merely
+document the digest; it broke it.
+
+| Finding | Detail |
+|---|---|
+| **The v1 digest was not injective.** Two different audit events could produce identical digest inputs, identical hashes, and therefore an alteration the chain could not see. | Demonstrated against the live implementation before anything was changed. |
+| **The mechanism.** v1 joined 24 fields with U+001E and justified it by claiming the separator could not occur inside a rendered value. PostgreSQL `text` may contain U+001E, and ten of the covered columns are free text. Injecting a separator into one field *adds* one to the concatenation and is caught — but a separator injected into one field can be **compensated** by one injected into another, leaving the field count and separator count unchanged. `actor_printed_name`, `actor_username`, `actor_role`, `source` are four adjacent free-text columns, which is all it takes. | A: `Nadia␞n.operator` / `OPERATOR` / `UI` / `API`. B: `Nadia` / `n.operator` / `OPERATOR␞UI` / `API`. Both render `Nadia␞n.operator␞OPERATOR␞UI␞API`. Same hash `94fcc018…`. |
+| **The consequence.** The two events differ in *who performed the action*. Someone with `UPDATE` on `keel.audit_event` could rewrite the attribution of an audited action without breaking the chain or any checkpoint signature — defeating 21 CFR 11.10(a), "the ability to discern invalid or altered records". | https://www.law.cornell.edu/cfr/text/21/11.10 |
+| **The fix: length-prefixing, not escaping.** Every field renders as `<octet-length>:<value>`. An escape table is a second specification two implementations must agree on character by character, and getting it subtly wrong is the classic way canonicalisation bugs survive review. A byte count has no edge cases. | Migration 0018, `spec/audit-digest.md`. |
+| **Octets, not characters.** `length()` counts characters, .NET `String.Length` counts UTF-16 code units, and neither equals the byte count for non-BMP text. Only the byte count is portable — fixture case `non-bmp` pins it, asserted from both sides. | Spec §3. |
+| **v1 is not kept.** Crypto-agility normally argues for keeping old versions verifiable, but a digest with a known collision must not stay reachable. Nothing was deployed, so this is a replacement rather than a v3-alongside-v2. The dev database is recreated; after first release it would not be. | Spec §7. |
+| The fixture table tripped `assert_rls_complete()` because it had a `tenant_id` column. Renamed to `event_tenant_id` rather than exempting it — a carve-out is how that invariant would eventually die. | Migration 0018. |
+
+**The general lesson, recorded because it will recur:** the delimiter argument
+("this byte cannot appear in the data") is a claim about *inputs*, and a
+canonicalisation must not depend on one. Length-prefixing depends on nothing.
+
 ## 2026-08-09 — Offline audit-chain verification, and a cross-tenant leak it exposed
 
 ### The leak
@@ -327,7 +346,7 @@ Append to this file as you go. Ten minutes a week.
 | Item | Blocking what |
 |---|---|
 | PDF/A rendition | The plan specifies PDF/A-3 via a headless-Chromium service (Gotenberg). Docker is not available in this environment, so renditions are currently HTML — which satisfies 11.10(b)'s "human readable form" and needs no software to open, but is not the archival format the plan targets. |
-| The audit digest has no conformance fixture | The .NET and SQL implementations are cross-checked end to end by `export-e2e.ps1` — which is strong evidence, since 183 events agreed byte-for-byte on the first run — but KCF and KeelExpr each get a case-by-case fixture and this deserves the same. Right now a disagreement would surface as a whole-chain failure with no indication of which field diverged. |
+| ~~The audit digest has no conformance fixture~~ | **Closed 2026-08-09.** `spec/audit-digest-conformance.json`, 20 cases, run by both implementations. Writing it found a collision — see below. |
 | `verify/` directory is described in the bundle README but not yet populated with a self-contained verifier binary | Requires a single-file publish of the CLI. Until then the verifier is `keel verify-bundle` from an installed CLI, which weakens the "no software installed" claim. |
 | Auto-composition covers 4 of the 14 handover categories | Permits, isolations, overrides, alarms, incidents, staffing, planned activities and materials need their source modules (build-order item 13) before they can be composed. The category vocabulary and the composer's shape already anticipate them. |
 | Blocking exceptions are hardcoded (critical or ≥5 shifts old) | The plan calls for them to be configurable per shift pattern, with overdue proof tests and expired overrides included once those modules exist. |

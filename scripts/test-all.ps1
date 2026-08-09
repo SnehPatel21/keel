@@ -20,6 +20,8 @@ python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -ForegroundColor Red; $failed++ }
 python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'expr fixture generation FAILED' -ForegroundColor Red; $failed++ }
+python (Join-Path $repoRoot 'spec\tools\gen_audit_digest_fixture.py')
+if ($LASTEXITCODE -ne 0) { Write-Host 'audit digest fixture generation FAILED' -ForegroundColor Red; $failed++ }
 
 # Compare the regenerated fixtures against the committed ones CASE BY CASE.
 # The specs allow adding a case but not silently changing an existing

@@ -17,6 +17,7 @@ The full product and engineering plan lives outside this repo at
 |---|---|
 | 1. Tenancy + RLS, asset/location trees, external_id, users, UoM | **done**, 12/12 acceptance tests passing |
 | 2. Audit chain + chainer + checkpoints | **done** (SQL layer), 8 chain + 4 tamper tests passing |
+| 2c. Audit digest v2 + `audit-digest-conformance.json` | **done**, 20 cases green in **both** PostgreSQL and .NET; fixes a v1 collision |
 | 3. Canonicalisation (KCF v1) + `canon-conformance.json` | **done**, 41 cases green in **both** PostgreSQL and .NET |
 | 2b. `keel verify` CLI + checkpoint signing | **done**, 6-step end-to-end incl. two forgery attacks |
 | 4. KeelExpr + `expr-conformance.json` | **done** (.NET), 81-case fixture; Dart pending with item 9 |
@@ -160,6 +161,12 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+What the hash covers is pinned by [spec/audit-digest.md](spec/audit-digest.md).
+Every field is rendered as its UTF-8 octet length, a colon, then the value.
+The lengths are load-bearing: without them the encoding is not injective, and
+a digest that is not injective is an alteration the chain cannot see. §2 of
+that spec documents the collision this replaced.
 
 ## Inspection Export
 
@@ -330,16 +337,30 @@ Other decisions worth stating:
 
 ## Three implementations, one specification
 
-| Spec | PostgreSQL | .NET | Dart |
-|---|---|---|---|
-| Keel Canonical Form | `keel.kcf()` | `Keel.Canonical` | `keel_core` |
-| KeelExpr | — (never evaluates it) | `Keel.Expr` | `keel_core` |
+| Spec | PostgreSQL | .NET | Dart | Cases |
+|---|---|---|---|---|
+| [Keel Canonical Form](spec/canonicalisation.md) | `keel.kcf()` | `Keel.Canonical` | `keel_core` | 41 |
+| [KeelExpr](spec/keel-expr.md) | — (never evaluates it) | `Keel.Expr` | `keel_core` | 99 |
+| [Audit digest](spec/audit-digest.md) | `keel.audit_digest_input()` | `Keel.Export.AuditDigest` | — (devices never chain) | 20 |
 
 All of them run the **same fixture files** in `spec/`. That is the entire
 point: one implementation passing proves nothing about a specification whose
 purpose is cross-implementation agreement, and the offline verifier an
 inspector runs from a USB stick has to reach the same bytes as the database
 that produced the record.
+
+Expected values in every fixture are **derived by hand from the spec**; only
+the hashes are computed. A fixture generated from an implementation would
+prove that implementation agrees with itself.
+
+Writing the audit digest fixture is what surfaced a collision in the digest:
+`concat_ws` puts a separator *between* fields, so a separator injected into
+one free-text column could be compensated by one injected into another,
+leaving the field count, the separator count and the bytes unchanged. Two
+audit events differing in **who performed the action** hashed identically.
+Every field now carries its UTF-8 octet length — see
+[spec/audit-digest.md](spec/audit-digest.md) §2, and `db/tests/0012` D2, which
+asserts the collision pair stays apart.
 
 `dart/keel_core` has **no runtime dependencies**. It compiles into a mobile
 app that ships into air-gapped plants, and every dependency is an SBOM entry
