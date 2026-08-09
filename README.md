@@ -35,7 +35,7 @@ The full product and engineering plan lives outside this repo at
 | 13. Beachhead modules (overrides, proof tests, PSM records, deviations) | **done**, 19 tests incl. the blocking gate |
 | 14. Edge provenance: sessions, gaps, StatusCode | **done** (server + logic), 10 SQL + 28 .NET tests; OPC UA / MQTT transport deferred |
 | 15. AI tool layer + eval harness | **done** (catalog, guardrails, evals), 9 SQL + 24 .NET tests; needs a model endpoint to score tool selection |
-| 16. Limit Replay | not started |
+| 16. Limit Replay | **done**, 8 SQL tests against a hand-computed period + 6-step end-to-end |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -266,6 +266,50 @@ and 5 shifts until it becomes a blocking exception.
 `keel.handover_health` reports dual-signed rate, preparation time, items
 carried, oldest carry age and blocking exceptions — auditable KPIs no paper
 logbook can produce.
+
+## Limit Replay
+
+```powershell
+keel replay --tenant U --param steam_pressure --set actionHi=10.2 \
+            --over 2026-05-01..2026-07-31
+```
+
+Setting a limit is usually an argument between the process engineer who wants
+it tighter and the shift manager who will have to write the deviations.
+Replay makes it a measurement: what would this limit have cost, against what
+actually happened?
+
+```
+                  current   proposed     delta
+  ALERT                 5          3         -2
+  ACTION                2          4         +2
+  SPEC                  1          1          0
+
+  Documented responses:   +2   (one per ACTION breach)
+
+  By asset
+    Replay Boiler A       6 readings   ACTION 1 -> 2
+```
+
+**The one thing this has to get right — and the reason the gate is "matches a
+hand-computed control period" — is that BOTH sides are recomputed.**
+
+A captured value keeps the classification it was given at capture, under
+whatever limits were in force then. That is correct and non-negotiable for
+the record. But it makes `breach_level` useless as a *baseline*: comparing it
+against a freshly computed proposal would fold two changes into one number —
+every limit change since capture, plus the one being proposed — and blame the
+whole difference on the proposal. The engineer would be shown a number that
+is not the answer to the question they asked.
+
+So the baseline is recomputed under today's limits and the proposal under the
+proposed ones, both through the same `keel.classify_breach()` that capture
+uses. `db/tests/0016` R2 moves a limit *after* capture and asserts the replay
+is unmoved by it.
+
+The breakdown is by asset, shift and local hour because "47 more breaches" is
+not something a shift manager can act on, and "31 of them on BLR-02 between
+02:00 and 06:00" is.
 
 ## The AI layer: the model never emits SQL
 

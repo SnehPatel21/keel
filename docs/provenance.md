@@ -299,6 +299,22 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-10 — Limit Replay (build-order item 16)
+
+**The gate: the replay matches a hand-computed control period.**
+
+| Decision | Reason |
+|---|---|
+| **Both sides are recomputed** — the baseline under today's limits, the proposal under the proposed ones | A captured value keeps its capture-time classification (0012, test E9), which is correct for the record and useless as a baseline here. Comparing stored `breach_level` against a freshly computed proposal folds every limit change since capture into the number and attributes it to the proposal. The engineer would be shown a number that is not the answer to the question they asked. `db/tests/0016` R2 moves a limit after capture and asserts the replay is unmoved. |
+| Both sides go through `keel.classify_breach()`, the same function capture uses | A replay with its own classifier would be measuring something else. |
+| Expectations in the test are worked out on paper and written into the file header | The gate is "matches a hand-computed period". Checking a replay against another query would only prove the two queries agree. |
+| Superseded and voided entries are excluded | A correction is a new row and the original stays readable. Both describe the same observation, so counting both inflates the replay. R4. |
+| The output breaks down by asset, shift and local hour | "47 more breaches" is not something a shift manager can act on; "31 of them on BLR-02 between 02:00 and 06:00" is. Local hour, not UTC, or the night shift appears in the wrong bucket. |
+| The output reports consequences (deviation records, documented responses), not only counts | That is what the disagreement is actually about. A SPEC breach raises a deviation and may block shift close; an ACTION breach requires a documented response. |
+| A `--set` with no value, or an unknown limit name, is refused | A replay with nothing proposed measures nothing, and reporting "no change" would look like a result. |
+| A NULL proposed limit means "leave this tier alone", not "remove it" | An engineer proposing one threshold means the others stay. Making the common case remove limits would be dangerous. |
+| The shift is resolved by covering the instant on the smallest asset scope, not from a column on the entry | `log_entry` carries no shift id, and that is right: an entry belongs to a *moment*, and which shift that moment fell in is a property of the schedule. Shifts are scoped to a site or area and readings to a unit beneath it, so the join is over the asset tree with the most specific scope winning. |
+
 ## 2026-08-09 — AI tool layer and eval harness (build-order item 15)
 
 | Decision | Public source / reason |

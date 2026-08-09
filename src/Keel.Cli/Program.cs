@@ -32,6 +32,7 @@ public static class Program
                 "apply"      => await ApplyAsync(Args(args)),
                 "promote"    => await PromoteAsync(Args(args)),
                 "export"     => await ExportAsync(Args(args)),
+                "replay"     => await ReplayAsync(args),
                 "verify-bundle" => VerifyBundle(Args(args)),
                 "--help" or "-h" or "help" or null => Usage(0),
                 _ => Usage(2, $"Unknown command '{args[0]}'.")
@@ -68,6 +69,61 @@ public static class Program
     private static string Require(Dictionary<string, string> a, string key)
         => a.TryGetValue(key, out var v) ? v : throw new ArgumentException($"Missing required --{key}.");
 
+    // ---------------------------------------------------------------- replay
+
+    /// <summary>
+    /// Takes argv rather than the parsed dictionary because --set repeats:
+    /// `--set actionHi=10.2 --set alertHi=9.8`. Args() keeps one value per
+    /// key, which would silently drop all but the last — and silently
+    /// replaying half a proposal is worse than refusing to.
+    /// </summary>
+    private static async Task<int> ReplayAsync(string[] argv)
+    {
+        var a = Args(argv);
+        var tenant = Guid.Parse(Require(a, "tenant"));
+        var code   = Require(a, "param");
+
+        var sets = new List<string>();
+        for (var i = 1; i < argv.Length - 1; i++)
+            if (string.Equals(argv[i], "--set", StringComparison.OrdinalIgnoreCase))
+                sets.Add(argv[i + 1]);
+
+        if (sets.Count == 0)
+            throw new ArgumentException(
+                "Nothing to replay. Give at least one --set, e.g. --set actionHi=10.2");
+
+        var proposed = ReplayCommand.ParseSets(sets);
+
+        // --over=2026-05-01..2026-07-31, or explicit --from/--to.
+        DateTimeOffset from, to;
+        if (a.TryGetValue("over", out var over))
+        {
+            var parts = over.Split("..", StringSplitOptions.TrimEntries);
+            if (parts.Length != 2)
+                throw new ArgumentException("--over expects FROM..TO, e.g. 2026-05-01..2026-08-01");
+            from = DateTimeOffset.Parse(parts[0]);
+            // A date names a day, and a range of days includes the last one.
+            to = parts[1].Length == 10
+                ? DateTimeOffset.Parse(parts[1]).AddDays(1)
+                : DateTimeOffset.Parse(parts[1]);
+        }
+        else
+        {
+            from = DateTimeOffset.Parse(Require(a, "from"));
+            to   = DateTimeOffset.Parse(Require(a, "to"));
+        }
+
+        await using var ds = DataSource(a);
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetTenantAsync(conn, tenant);
+
+        var rc = await ReplayCommand.RunAsync(conn, tx, code, from, to, proposed,
+                                              a.GetValueOrDefault("asset"));
+        await tx.RollbackAsync();   // read-only; nothing to commit
+        return rc;
+    }
+
     private static int Usage(int code, string? message = null)
     {
         if (message is not null) Console.Error.WriteLine(message);
@@ -85,6 +141,16 @@ public static class Program
               keel verify     --tenant UUID [--pubkey PUBLIC.pem] [--from N] [--to N]
                   Recompute the audit hash chain and verify checkpoint signatures.
                   Exit code 0 = intact, 3 = tampering detected.
+
+              keel replay     --tenant UUID --param CODE --set LIMIT=VALUE
+                              (--over FROM..TO | --from ISO --to ISO) [--asset CODE]
+                  Replay a proposed limit change against what was actually
+                  recorded. Both sides are recomputed: the baseline under
+                  today's limits, the proposal under the proposed ones, so the
+                  difference is attributable to the proposal alone.
+                  Limits: lsl, usl, actionLo, actionHi, alertLo, alertHi.
+                  e.g. keel replay --tenant U --param steam_pressure \
+                                   --set actionHi=10.2 --over 2026-05-01..2026-07-31
 
               keel validate   [--config DIR]
                   Validate a config-as-code tree: schema, reference integrity,
