@@ -31,6 +31,8 @@ public static class Program
                 "diff"       => Diff(Args(args)),
                 "apply"      => await ApplyAsync(Args(args)),
                 "promote"    => await PromoteAsync(Args(args)),
+                "export"     => await ExportAsync(Args(args)),
+                "verify-bundle" => VerifyBundle(Args(args)),
                 "--help" or "-h" or "help" or null => Usage(0),
                 _ => Usage(2, $"Unknown command '{args[0]}'.")
             };
@@ -545,6 +547,78 @@ public static class Program
         await tx.CommitAsync();
         Console.WriteLine($"{code} v{version} is EFFECTIVE from {from:u}, approved by {approver}.");
         return 0;
+    }
+
+    private static async Task<int> ExportAsync(Dictionary<string, string> a)
+    {
+        var tenant = Guid.Parse(Require(a, "tenant"));
+        var from = DateTimeOffset.Parse(Require(a, "from"));
+        var to   = DateTimeOffset.Parse(Require(a, "to"));
+        var outPath = Require(a, "out");
+
+        System.Security.Cryptography.ECDsa? key = null;
+        string? keyId = null;
+        if (a.TryGetValue("key", out var keyPath))
+        {
+            key = SigningKey.ImportPrivateKeyPem(File.ReadAllText(keyPath));
+            keyId = SigningKey.KeyId(key);
+        }
+
+        await using var ds = DataSource(a);
+        await using var conn = await ds.OpenConnectionAsync();
+
+        // MUST run inside a transaction: SET LOCAL has no effect outside one,
+        // so app.tenant_id would never be set, RLS would match nothing, and
+        // the export would silently produce an EMPTY bundle that still
+        // verified. A silently incomplete Inspection Export is the worst
+        // failure this command has.
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetContextAsync(conn, tenant,
+            Guid.Parse(a.GetValueOrDefault("actor") ?? Guid.Empty.ToString()),
+            a.GetValueOrDefault("actor-name") ?? "keel export");
+
+        // Prove the context actually took effect. keel.current_tenant_id()
+        // raises when unset, turning a silent empty export into a loud failure.
+        await using (var check = new NpgsqlCommand("select keel.current_tenant_id();", conn, tx))
+            await check.ExecuteScalarAsync();
+
+        try
+        {
+            var rc = await ExportCommands.ExportAsync(conn, tx, tenant, from, to, outPath, key, keyId,
+                a.GetValueOrDefault("actor-name") ?? "keel export");
+            await tx.RollbackAsync();   // read-only; nothing to commit
+            return rc;
+        }
+        finally
+        {
+            key?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Verifies a bundle with NO database connection. This command must keep
+    /// working on a machine that has never seen the system that produced the
+    /// export — that is the whole point of it.
+    /// </summary>
+    private static int VerifyBundle(Dictionary<string, string> a)
+    {
+        var path = Require(a, "bundle");
+        var pubPem = a.TryGetValue("pubkey", out var p) ? File.ReadAllText(p) : null;
+
+        var findings = Keel.Export.BundleVerifier.Verify(path, pubPem);
+
+        foreach (var f in findings.OrderBy(f => f.Severity, StringComparer.Ordinal))
+            Console.WriteLine($"  {f.Severity,-7} {f.Check,-18} {f.Message}");
+
+        var errors = findings.Count(f => f.Severity == "ERROR");
+        Console.WriteLine();
+        if (errors == 0)
+        {
+            Console.WriteLine("BUNDLE INTACT.");
+            return 0;
+        }
+        Console.WriteLine($"BUNDLE FAILED VERIFICATION: {errors} problem(s). Do not rely on this copy.");
+        return 3;
     }
 
     private static async Task Exec(NpgsqlConnection c, NpgsqlTransaction tx,

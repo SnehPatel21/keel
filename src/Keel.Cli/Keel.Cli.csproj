@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Keel.Attestation\Keel.Attestation.csproj" />
     <ProjectReference Include="..\Keel.Canonical\Keel.Canonical.csproj" />
     <ProjectReference Include="..\Keel.Config\Keel.Config.csproj" />
+    <ProjectReference Include="..\Keel.Export\Keel.Export.csproj" />
   </ItemGroup>
 
   <ItemGroup>

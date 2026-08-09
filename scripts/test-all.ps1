@@ -1,4 +1,4 @@
-﻿# Runs every suite. This is the command CI runs and the one to run before a
+# Runs every suite. This is the command CI runs and the one to run before a
 # commit.
 #
 # The KCF conformance fixture is executed by BOTH the PostgreSQL suite and the
@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $failed   = 0
 
-Write-Host "`n########## 1/5  regenerate conformance fixtures ##########" -ForegroundColor Magenta
+Write-Host "`n########## 1/6  regenerate conformance fixtures ##########" -ForegroundColor Magenta
 python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -ForegroundColor Red; $failed++ }
 python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
@@ -30,7 +30,7 @@ python (Join-Path $repoRoot 'spec\tools\check_fixture_drift.py')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
-Write-Host "`n########## 2/5  database suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 2/6  database suite ##########" -ForegroundColor Magenta
 if ($Recreate) {
     & (Join-Path $PSScriptRoot 'db-migrate.ps1') -Recreate
 } else {
@@ -41,7 +41,7 @@ if ($LASTEXITCODE -ne 0) { $failed++ }
 & (Join-Path $PSScriptRoot 'db-test.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 3/5  .NET suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3/6  .NET suite ##########" -ForegroundColor Magenta
 Push-Location $repoRoot
 dotnet test --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
@@ -49,7 +49,7 @@ dotnet build src/Keel.Cli --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
-Write-Host "`n########## 3b/5  Dart suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3b/6  Dart suite ##########" -ForegroundColor Magenta
 # The Dart package runs the SAME conformance fixtures as the .NET and
 # PostgreSQL suites. That is the point: one implementation passing proves
 # nothing about a specification whose whole purpose is cross-implementation
@@ -68,12 +68,16 @@ if (Test-Path $dartExe) {
     $failed++
 }
 
-Write-Host "`n########## 4/5  audit CLI end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 4/6  audit CLI end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'cli-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 5/5  config-as-code end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 5/6  config-as-code end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'config-e2e.ps1')
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
+Write-Host "`n########## 6/6  Inspection Export end-to-end ##########" -ForegroundColor Magenta
+& (Join-Path $PSScriptRoot 'export-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
 Write-Host ''

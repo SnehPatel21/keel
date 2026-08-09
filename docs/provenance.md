@@ -281,10 +281,31 @@ Append to this file as you go. Ten minutes a week.
 |---|---|
 | `GET DIAGNOSTICS x = ROW_COUNT` assigns an integer; declaring the target as `uuid` fails at run time with "invalid input syntax for type uuid". | Found by test H2. |
 
+## 2026-08-09 — Inspection Export and the offline verifier (build-order item 12a)
+
+| Decision | Public source |
+|---|---|
+| The bundle carries both a human-readable rendition and full-fidelity machine-readable data | 21 CFR 11.10(b): accurate and complete copies in **both** human readable and electronic form, suitable for inspection, review and copying by the agency. https://www.law.cornell.edu/cfr/text/21/11.10 |
+| The complete audit trail is included in the export | 11.10(e): audit trail documentation shall be retained and be **available for agency review and copying**. An export without it is not a complete copy. |
+| Signature manifestations appear on the HTML rendition | 11.50: the manifestation shall be included as part of any human readable form of the record. |
+| The verifier **rebuilds** the canonical form from exported data rather than trusting one the database supplied | Independence. A verifier that checked the database's arithmetic against itself would prove nothing, and 11.10(b) exists so an agency can inspect a copy without the originating system. |
+| The verifier opens no connection at all | Proven by `export-e2e.ps1` step 3, which points `PGHOST` at `no-such-host.invalid` before running it. |
+| A file present in the bundle but absent from `checksums.sha256` is an error | It was added after the export was sealed, which is as serious as altering one. |
+
+### Engineering note — the one that mattered
+
+| Note | Source |
+|---|---|
+| **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
+| `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
+
 ### Open items
 
 | Item | Blocking what |
 |---|---|
+| PDF/A rendition | The plan specifies PDF/A-3 via a headless-Chromium service (Gotenberg). Docker is not available in this environment, so renditions are currently HTML — which satisfies 11.10(b)'s "human readable form" and needs no software to open, but is not the archival format the plan targets. |
+| The offline verifier does not yet re-verify the **audit chain** | It verifies file integrity, the manifest signature and every record signature. Recomputing the audit hash chain offline needs `keel.audit_digest_input()` reimplemented in .NET — the same class of cross-implementation contract as KCF and `entry_canonical`, and it should get the same fixture treatment. |
+| `verify/` directory is described in the bundle README but not yet populated with a self-contained verifier binary | Requires a single-file publish of the CLI. Until then the verifier is `keel verify-bundle` from an installed CLI, which weakens the "no software installed" claim. |
 | Auto-composition covers 4 of the 14 handover categories | Permits, isolations, overrides, alarms, incidents, staffing, planned activities and materials need their source modules (build-order item 13) before they can be composed. The category vocabulary and the composer's shape already anticipate them. |
 | Blocking exceptions are hardcoded (critical or ≥5 shifts old) | The plan calls for them to be configurable per shift pattern, with overdue proof tests and expired overrides included once those modules exist. |
 | A resolved `WAITING` operation is flipped to `REJECTED / RESUBMIT_REQUIRED` rather than applied | The payload is not stored on the receipt, so the server cannot replay it once dependencies arrive. Honest but clumsy: the device must resubmit. Storing the payload would let it self-heal, at the cost of holding operation data twice. Decide before the Flutter client is written. |

@@ -4,6 +4,7 @@
     <Project Path="src/Keel.Canonical/Keel.Canonical.csproj" />
     <Project Path="src/Keel.Cli/Keel.Cli.csproj" />
     <Project Path="src/Keel.Config/Keel.Config.csproj" />
+    <Project Path="src/Keel.Export/Keel.Export.csproj" />
     <Project Path="src/Keel.Expr/Keel.Expr.csproj" />
   </Folder>
   <Folder Name="/tests/">

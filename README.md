@@ -29,7 +29,9 @@ The full product and engineering plan lives outside this repo at
 | 9c. Flutter app on top of the protocol | not started |
 | 10. Signatures + workflow state machine | **done**, 14 tests |
 | 11. Shift handover + Handover Health | **done**, 14 tests |
-| 12–16 | not started |
+| 12a. Inspection Export + offline verifier | **done**, 6-step end-to-end |
+| 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
+| 13–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -148,6 +150,34 @@ later event commits to it through `prev_hash`).
 Writes must be attributable. If `app.actor_id` is unset the write is refused
 rather than recorded anonymously — ALCOA "Attributable" cannot be satisfied
 retrospectively, so an unattributable change must not be allowed to exist.
+
+## Inspection Export
+
+```powershell
+keel export        --tenant U --from ISO --to ISO --out bundle.zip [--key PRIVATE.pem]
+keel verify-bundle --bundle bundle.zip [--pubkey PUBLIC.pem]     # 0 intact, 3 failed
+```
+
+21 CFR 11.10(b) requires accurate and complete copies **in both human readable
+and electronic form**, suitable for inspection by the agency. The bundle
+carries HTML renditions (with the 11.50 signature manifestations on them),
+the same records as JSON Lines, the template versions in force, and — because
+11.10(e) requires the audit trail to be available for agency review — the
+complete audit trail. An export without it is not a complete copy.
+
+**The verifier needs no database, no network, and no knowledge of the system
+that produced the file.** It recomputes every file hash, checks the signature
+over the hash list, and then does the thing that matters: it **independently
+rebuilds the canonical form of each signed record** from `data/` in C# and
+confirms the signature — made by PostgreSQL — still describes it.
+
+That only works if `keel.entry_canonical()` and `EntryCanonical` agree
+byte-for-byte through KCF. `scripts/export-e2e.ps1` step 3 runs the verifier
+with `PGHOST` pointed at `no-such-host.invalid` to prove the independence is
+real rather than incidental.
+
+Tampering is caught twice over: the checksum fails, **and** the record
+signature stops describing the data.
 
 ## Shift handover
 
