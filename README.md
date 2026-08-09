@@ -32,7 +32,8 @@ The full product and engineering plan lives outside this repo at
 | 11. Shift handover + Handover Health | **done**, 14 tests |
 | 12a. Inspection Export + offline verifier | **done**, 8-step end-to-end incl. offline audit-chain recomputation |
 | 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
-| 13–16 | not started |
+| 13. Beachhead modules (overrides, proof tests, PSM records, deviations) | **done**, 19 tests incl. the blocking gate |
+| 14–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -263,6 +264,57 @@ and 5 shifts until it becomes a blocking exception.
 `keel.handover_health` reports dual-signed rate, preparation time, items
 carried, oldest carry age and blocking exceptions — auditable KPIs no paper
 logbook can produce.
+
+## Process safety: the beachhead modules
+
+Four registers that a chemical site buys and a generic checklist tool cannot
+supply. What joins them is the last line: **an overdue proof test blocks
+shift handover.**
+
+**Override / bypass / inhibit register.** IEC 61511-1 requires bypassing a
+safety function to be authorised, time-limited and covered by compensating
+measures. All three are CHECK constraints, not conventions — a register that
+can hold an unauthorised, undated, uncompensated bypass is worse than no
+register. Authorisation is a signature by *someone other than the requester*.
+Extensions are bounded (two, then the answer is a new risk assessment).
+Overrides are never deleted; the record that a protection was once bypassed
+is the point.
+
+An override past its expiry is **not silently closed**. It stays ACTIVE and
+becomes OVERDUE, because the protection really is still bypassed and flipping
+a status would be exactly the lie the register exists to prevent.
+
+**Proof test records (IEC 61511).** One rule carries the module: **a failed
+proof test does not restart the interval.** `next_due_at` derives from the
+last test that *passed*. A test that found the function broken is evidence it
+was unavailable, not evidence it was checked — and treating it as the latter
+is how an impaired trip stays in service for another year. A failure puts the
+function in `IMPAIRED`, and an impaired function with no active override is
+the loudest thing on the handover. As-found / as-left is per *element*: "the
+trip worked" is not a proof test result.
+
+**Mechanical integrity (OSHA PSM).** 1910.119(j)(4)(iv) enumerates exactly
+five fields, and all five are `NOT NULL` because a record missing any of them
+is not the record the rule asks for. 1910.119(j)(5) is a genuine either/or —
+correct the deficiency before further use, *or* document the means taken to
+assure safe operation — so it is a state machine with no third state where
+equipment quietly keeps running and nobody has decided anything. A temporary
+authorisation needs compensating measures **and** an expiry, signed by
+someone other than whoever raised the deficiency.
+
+**Deviations.** Linked to asset, shift, time window and batch. Closing takes
+two people: the investigator states the cause, someone else confirms the
+answer is adequate. `immediate_action` is `NOT NULL` — it is the field an
+inspector reads first and the one that is worthless if backfilled.
+
+**The handover wiring.** Blocking exceptions were hardcoded to "a CRITICAL
+item"; they are now sourced from these modules and configured per schedule
+pattern (`OVERDUE_PROOF_TEST`, `EXPIRED_ACTIVE_OVERRIDE`,
+`UNACKED_CRITICAL_DEVIATION`, `EQUIPMENT_USE_BLOCKED`, …). A plant that wants
+to hand over across an overdue proof test has to say so, and that choice is
+recorded. Removing the *blocking* rule does not remove the *fact*: the item
+stays on the handover for the incoming crew to acknowledge, because an AUTO
+item can never be deleted.
 
 ## Signatures
 

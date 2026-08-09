@@ -299,6 +299,36 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-09 — Beachhead modules (build-order item 13)
+
+**The gate: an overdue proof test blocks shift handover.** That sentence is why
+these four modules are one piece of work rather than four forms.
+
+| Decision | Public source |
+|---|---|
+| Bypassing a safety function must be authorised, time-limited and covered by compensating measures — enforced by CHECK constraint | IEC 61511-1 cl.11.8.5 and cl.16.2 require procedural control of bypasses with compensating measures for the duration. OSHA PSM 1910.119(f)(4) requires safe work practices controlling such activities. |
+| An override past its expiry stays ACTIVE and becomes OVERDUE rather than auto-closing | The protection really is still bypassed. Auto-closing would make the register assert something false, which is the failure it exists to prevent. "Temporary" bypasses that quietly became permanent recur throughout major-accident investigations. |
+| Authorisation is a signature by someone other than the requester; extensions are bounded at two | One person may not both want a protection removed and permit it. Past the extension limit the correct answer is a fresh risk assessment, not another quiet extension. |
+| **A failed proof test does not restart the interval** | IEC 61511-1 cl.16.3 ties the interval to the PFDavg calculation. A test that found the function broken is evidence it was *unavailable*, not evidence it was *checked*. This is the single most consequential rule in the module. |
+| A failed test sets the function IMPAIRED, and an impaired function with no active override is escalated | The override register is where "the protection is gone, and here is what covers the risk" lives. Joining the two by foreign key rather than by procedure is the point of building them together. |
+| As-found / as-left recorded per element, not per function | "The trip worked" is not a proof test result. Which element was drifting, and what it read *before* anyone adjusted it, is what feeds the next SIL review — and it is destroyed the moment somebody turns a screw. |
+| Proof test coverage is recorded | A partial-stroke test is not a full test; recording 100% when it was 70% inflates the SIL claim by exactly the difference. |
+| The five 1910.119(j)(4)(iv) fields are implemented verbatim and all NOT NULL | The rule enumerates them: date, name of the person, serial number or other identifier, description of the test, results. A record missing any is not the record the rule asks for. https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.119 |
+| Deficiency handling is a state machine with no "open and still running" state | 1910.119(j)(5) is a genuine either/or: correct before further use, *or* document the necessary means taken to assure safe operation. A temporary authorisation therefore requires compensating measures **and** an expiry, signed by someone other than whoever raised the deficiency. |
+| Closing a deviation takes two people | EU GMP Annex 11 cl.6 second check. The investigator states the cause; someone else confirms the answer is adequate. |
+| Blocking exceptions are configured per schedule pattern, defaulting to all of them | A plant that wants to hand over across an overdue proof test should have to say so explicitly, and have that choice recorded. Removing the blocking rule does not remove the item from the handover. |
+
+### A defect found while extending the signature machinery
+
+| Finding | Detail |
+|---|---|
+| **`keel.signature_state()` reported VALID for any signature whose record was not a log entry.** It compared `content_hash` against `keel.entry_content_hash(record_id)` unconditionally; for a handover signature that returns NULL, `content_hash <> NULL` is NULL, the WHEN is not true, and the CASE falls through to `ELSE 'VALID'`. So the two signatures carrying Responsibility Transferred and Responsibility Assumed had been reported as verified since 0016 while never being checked. | Fixed in 0019: `keel.record_content_hash()` dispatches on `record_type`, and an unknown type returns **UNVERIFIABLE**, never VALID. `db/tests/0013` B18 is the regression: it walks every non-entry signature and fails if any is unverifiable. |
+| `keel.deny_signature()` filed every refused attempt against `entity = 'log_entry'`. A denied override authorisation would have landed in the audit trail pointing at a log entry that does not exist. 11.300(d) wants attempted unauthorised use reported; an alert naming the wrong record is not that. | Fixed by an entity-aware overload; the five-argument form still means `log_entry`, so 0015's call sites are untouched. |
+
+**The general lesson:** a NULL comparison inside a boolean CASE silently takes
+the ELSE branch. In verification code, where the ELSE branch means "fine",
+that turns an unanswerable question into a reassuring answer.
+
 ## 2026-08-09 — Audit digest v2: the fixture found a collision
 
 Written to close the "no conformance fixture" open item. It did not merely
