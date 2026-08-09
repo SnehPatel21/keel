@@ -299,6 +299,29 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-09 — Edge provenance (build-order item 14)
+
+**The gate: a DDEATH covering a window marks the values in it stale.**
+
+| Decision | Public source / reason |
+|---|---|
+| **Staleness is derived at read time, never stamped on the value** | Forced by `keel.parameter_value` being immutable (0012, tests E3a/E3b) — there is no row to flag. It turns out to be the better design anyway: a late death certificate covers its window retroactively with no backfill and no job that can forget to run. Asserted by `db/tests/0014` P4. |
+| `AFTER_DEATH` and `NO_SESSION` are distinct verdicts | One means we know the publisher had gone; the other that we never knew it was there. Collapsing them would discard the stronger evidence. |
+| A Sparkplug death carrying an older `bdSeq` than the live session is ignored | Sparkplug B uses `bdSeq` to identify the session precisely so a late-delivered MQTT Will cannot close a session that has already been reborn. Acting on it would kill a healthy session and mark good readings stale. |
+| `seq` arithmetic is modular over one byte | Sparkplug B defines `seq` as 0–255 wrapping. Treating it as an int reports a gap of −255 on every wrap — the reason gap detection gets disabled in practice. |
+| A sequence gap makes its window untrustworthy rather than merely noted | The claim being made to a regulator about a machine-recorded trend is continuity. Messages were lost, so that claim cannot be supported for that window. |
+| OPC UA severity is read from bits 30–31, as unsigned | OPC UA Part 4. Every Bad code has the top bit set, so it is negative once stored in a signed 32-bit column — which both PostgreSQL `integer` and .NET `int` are. Comparing naively classifies every Bad status as Good: a dead transmitter becomes a plausible 0.0 bar reading. `db/tests/0014` P5 and `OpcUaStatusTests` both pin it. |
+| `Uncertain` is stored and shown but not usable as a process value | The instrument is saying it does not stand behind the number. Recording it as a measurement launders a warning into evidence. |
+| A missing StatusCode is `UNKNOWN`, not `GOOD` | A source that supplied no quality has told us nothing. Defaulting that to Good is how an unqualified number becomes a measurement. |
+| The collector's Purdue level is a recorded field | A collector claiming L2 is a finding, not a configuration. It is the first thing a plant's security architecture review asks. |
+
+### Deferred, and why
+
+| Item | Reason |
+|---|---|
+| OPC UA and MQTT transport, PI connector, local buffer | They need a broker and an OPC UA server to test against. An untested transport claiming to preserve provenance would be worse than an absent one — the provenance model is the part that has to be right, and it is testable without either. |
+| Signed collector configuration is modelled but not exercised | `edge_collector.config_hash` / `config_signature_id` exist so the collector can verify configuration before applying it; nothing publishes configuration yet. |
+
 ## 2026-08-09 — Beachhead modules (build-order item 13)
 
 **The gate: an overdue proof test blocks shift handover.** That sentence is why

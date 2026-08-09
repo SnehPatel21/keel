@@ -4,6 +4,7 @@
     <Project Path="src/Keel.Canonical/Keel.Canonical.csproj" />
     <Project Path="src/Keel.Cli/Keel.Cli.csproj" />
     <Project Path="src/Keel.Config/Keel.Config.csproj" />
+    <Project Path="src/Keel.Edge/Keel.Edge.csproj" />
     <Project Path="src/Keel.Export/Keel.Export.csproj" />
     <Project Path="src/Keel.Expr/Keel.Expr.csproj" />
   </Folder>
@@ -11,6 +12,7 @@
     <Project Path="tests/Keel.Attestation.Tests/Keel.Attestation.Tests.csproj" />
     <Project Path="tests/Keel.Canonical.Tests/Keel.Canonical.Tests.csproj" />
     <Project Path="tests/Keel.Config.Tests/Keel.Config.Tests.csproj" />
+    <Project Path="tests/Keel.Edge.Tests/Keel.Edge.Tests.csproj" />
     <Project Path="tests/Keel.Export.Tests/Keel.Export.Tests.csproj" />
     <Project Path="tests/Keel.Expr.Tests/Keel.Expr.Tests.csproj" />
   </Folder>

@@ -33,7 +33,8 @@ The full product and engineering plan lives outside this repo at
 | 12a. Inspection Export + offline verifier | **done**, 8-step end-to-end incl. offline audit-chain recomputation |
 | 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
 | 13. Beachhead modules (overrides, proof tests, PSM records, deviations) | **done**, 19 tests incl. the blocking gate |
-| 14–16 | not started |
+| 14. Edge provenance: sessions, gaps, StatusCode | **done** (server + logic), 10 SQL + 28 .NET tests; OPC UA / MQTT transport deferred |
+| 15–16 | not started |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
 database first).
@@ -264,6 +265,60 @@ and 5 shifts until it becomes a blocking exception.
 `keel.handover_health` reports dual-signed rate, preparation time, items
 carried, oldest carry age and blocking exceptions — auditable KPIs no paper
 logbook can produce.
+
+## Machine-sourced values, and why staleness is derived
+
+The Edge Collector sits at Purdue L3 or the industrial DMZ, opens **no
+listening ports**, and initiates every connection outbound. This repo holds
+the server's half: the registry it reports into and the provenance model that
+decides whether a machine-sourced reading can be trusted.
+
+**Staleness is derived, never stamped.** The obvious design is a `stale` flag
+that a job sets when a death certificate arrives. It cannot be done here, and
+finding that out is what makes the design right: `keel.parameter_value` is
+immutable — values cannot be updated or deleted — precisely so a recorded
+reading can never be quietly changed after the fact.
+
+So the verdict is computed at read time, by joining a reading to the session
+that was in force at its source timestamp. That is strictly better than a
+flag: a death certificate arriving half an hour late covers the readings it
+should, with no backfill and no job to forget to run. `db/tests/0014` P4
+asserts exactly that — a value reported `TRUSTED` becomes `AFTER_DEATH` the
+moment the late `NDEATH` lands, and nothing wrote to the value.
+
+| Verdict | Meaning |
+|---|---|
+| `BAD_QUALITY` | the source said the value is meaningless |
+| `AFTER_DEATH` | a death certificate covers this instant — **the item-14 gate** |
+| `NO_SESSION` | published while nothing was alive to publish it |
+| `SEQ_GAP` | messages were lost around it; continuity is unprovable |
+| `UNCERTAIN` | the instrument does not stand behind the number |
+| `TRUSTED` | live session, no gap, good status |
+
+`AFTER_DEATH` and `NO_SESSION` are deliberately different: one means we know
+the publisher had gone, the other that we never knew it was there.
+
+`Keel.Edge` implements the two pieces of logic worth testing exhaustively,
+as pure state with no I/O:
+
+- **Sparkplug sequencing.** `seq` is a single byte that wraps 255 → 0;
+  treating it as an int reports a gap of −255 on every wrap, which is how a
+  collector ends up crying wolf until someone disables the check. And a
+  death certificate carrying an older `bdSeq` than the live session is
+  **ignored** — an MQTT Will replayed after the node reconnected would
+  otherwise kill a healthy session and mark good readings stale.
+- **OPC UA StatusCode.** Severity is bits 30–31. Every Bad code has the top
+  bit set, so it is *negative* once stored in a signed 32-bit column, which
+  is what both PostgreSQL `integer` and .NET `int` are — comparing that
+  naively classifies every Bad status as Good, turning a dead transmitter
+  into a plausible 0.0 bar reading. Uncertain is stored and shown but is not
+  usable as a process value: recording it as a measurement launders a
+  warning into evidence.
+
+**Deferred:** the actual OPC UA and MQTT transport, the PI connector, and the
+local buffer. Those need a broker and a server to test against, and an
+untested transport claiming to preserve provenance would be worse than an
+absent one.
 
 ## Process safety: the beachhead modules
 
