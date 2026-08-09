@@ -148,3 +148,20 @@ function Invoke-Psql {
     }
     Write-Host "RLS invariant: all tenant-scoped tables enabled + forced + policied." -ForegroundColor Green
 
+    # -----------------------------------------------------------------
+    # The other half of the same invariant. A view executes as its OWNER
+    # unless security_invoker is set, and the owner here is a superuser --
+    # who bypasses RLS unconditionally. Correct policies on every base table
+    # count for nothing if a view reads around them. See migration 0017.
+    # -----------------------------------------------------------------
+    $views = Invoke-Psql -Database $env:PGDATABASE -ExtraArgs @(
+        '-t', '-A', '-F', '|', '-c', 'select relation, problem from keel.assert_view_security();'
+    )
+    $badViews = @($views.Output | Where-Object { "$_" -match '\S' })
+    if ($badViews.Count -gt 0) {
+        Write-Host "`nVIEW SECURITY INVARIANT VIOLATED:" -ForegroundColor Red
+        $badViews | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+        throw "One or more views would bypass row-level security."
+    }
+    Write-Host "View invariant: every view runs with the caller's rights (security_invoker)." -ForegroundColor Green
+

@@ -115,6 +115,27 @@ public static class BundleVerifier
             findings.Add(new Finding("WARNING", "records", "Record data is incomplete; signatures not re-derived."));
         }
 
+        // ---- 4. the audit chain, recomputed from the exported events -----
+        //
+        // 11.10(e) requires the audit trail to be available for agency review.
+        // Shipping it is necessary but not sufficient: an audit trail nobody
+        // can check is a text file. This walks it.
+        if (files.ContainsKey("data/audit_events.jsonl"))
+        {
+            findings.AddRange(AuditChainVerifier.Verify(
+                Encoding.UTF8.GetString(Read("data/audit_events.jsonl")),
+                files.ContainsKey("data/audit_checkpoints.jsonl")
+                    ? Encoding.UTF8.GetString(Read("data/audit_checkpoints.jsonl"))
+                    : null,
+                publicKeyPem));
+        }
+        else
+        {
+            findings.Add(new Finding("ERROR", "audit-chain",
+                "data/audit_events.jsonl is absent. 21 CFR 11.10(e) requires the audit trail to " +
+                "be available for agency review; without it this is not a complete copy."));
+        }
+
         return findings;
     }
 

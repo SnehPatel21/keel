@@ -85,24 +85,34 @@ public sealed class InspectionBundleWriter : IDisposable
         that describes them.
 
         WHAT IS IN HERE
-          manifest.json          what was exported, by whom, and when
-          renditions/            one human-readable HTML file per record
-          data/                  the same records, full fidelity, as JSON Lines
-          data/audit_events.jsonl the complete audit trail for these records
-          checksums.sha256       SHA-256 of every file above
-          manifest.sig           a signature over checksums.sha256
-          verify/                a standalone verifier and its source
+          manifest.json               what was exported, by whom, and when
+          renditions/                 one human-readable HTML file per record
+          data/                       the same records, full fidelity, as JSON Lines
+          data/audit_events.jsonl     the complete audit trail for these records
+          data/audit_checkpoints.jsonl signed attestations of where that trail ended
+          checksums.sha256            SHA-256 of every file above
+          manifest.sig                a signature over checksums.sha256
+          verify/                     a standalone verifier and its source
 
         HOW TO CHECK IT IS INTACT, WITH NO NETWORK AND NO SOFTWARE INSTALLED
 
           verify/keel-verify-bundle --bundle <this file> --pubkey <public key>
 
-        The verifier recomputes every file hash, checks the signature over the
-        hash list, and INDEPENDENTLY rebuilds the canonical form of each signed
-        record from data/ to confirm the record signatures still describe the
-        data present in this bundle. It does not contact the system that
-        produced the export, and it does not trust any value the export claims
-        about itself.
+        It does not contact the system that produced the export, and it does
+        not trust any value the export claims about itself. Four checks:
+
+          1. Every file hash is recomputed against checksums.sha256. A file
+             present but unlisted fails too — it was added after sealing.
+          2. The signature over that hash list is verified.
+          3. The canonical form of each signed record is rebuilt from data/
+             and hashed, to confirm the record signatures still describe the
+             data present in this bundle.
+          4. The audit hash chain is recomputed event by event. This detects
+             any alteration, removal or insertion within the exported segment.
+             It is then anchored against the signed checkpoints, which were
+             signed by a key the database never held — so a chain that was
+             rewritten and re-hashed still fails, because its head no longer
+             matches the head that was attested.
 
         Exit code 0 means intact. Anything else means do not rely on this copy.
         """;

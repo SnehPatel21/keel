@@ -106,29 +106,103 @@ internal static class ExportCommands
 
         // 11.10(e): the audit trail must be available for agency review. An
         // export without it is not a complete copy.
+        //
+        // Select by ORDINAL RANGE, not by timestamp.
+        //
+        // chain_ordinal is assigned in seq order, which for concurrent writers
+        // is not exactly occurred_at order. Filtering the audit trail by time
+        // can therefore skip an ordinal, and a skipped ordinal is precisely
+        // what the verifier reports as "an audit event is missing". So the
+        // window is converted to the ordinal span it touches, and everything
+        // in that span is exported — denser than asked for, never sparser.
+        var bounds = await ScalarPairAsync(conn, tx, """
+            select coalesce(min(a.chain_ordinal), 0), coalesce(max(a.chain_ordinal), -1)
+            from keel.audit_event a
+            where a.occurred_at_utc >= @from and a.occurred_at_utc < @to
+              and a.chain_ordinal is not null
+            """, from, to);
+
+        var unchained = await ScalarLongAsync(conn, tx, """
+            select count(*) from keel.audit_event a
+            where a.occurred_at_utc >= @from and a.occurred_at_utc < @to
+              and a.chain_ordinal is null
+            """, from, to);
+
+        // Export is strictly read-only — the whole transaction is rolled back —
+        // so it does not chain the tail itself. An unchained event has no hash,
+        // and exporting one would produce an audit trail the offline verifier
+        // must refuse. Better to stop here and say which command fixes it.
+        if (unchained > 0)
+        {
+            Console.Error.WriteLine(
+                $"REFUSING TO EXPORT: {unchained} audit event(s) in this window are not yet " +
+                "chained, so they carry no integrity hash. An Inspection Export whose audit " +
+                "trail cannot be verified is not a complete copy (21 CFR 11.10(b), (e)).\n" +
+                "Run:  keel checkpoint --tenant <id> --key <private.pem>   then export again.");
+            return 3;
+        }
+
         var audit = await JsonRowsAsync(conn, tx, """
             select jsonb_build_object(
                 'chain_ordinal', a.chain_ordinal,
+                'id', a.id,
+                'tenant_id', a.tenant_id,
                 'entity', a.entity,
                 'entity_id', a.entity_id,
+                'entity_version', a.entity_version,
                 'field', a.field,
                 'action', a.action,
                 'old_val', a.old_val,
                 'new_val', a.new_val,
                 'reason_code', a.reason_code,
                 'reason_text', a.reason_text,
+                'actor_id', a.actor_id,
                 'actor_printed_name', a.actor_printed_name,
+                'actor_username', a.actor_username,
                 'actor_role', a.actor_role,
+                'source', a.source,
+                'device_id', a.device_id,
+                -- host(): the digest renders inet without the mask, so the
+                -- export must carry the same rendering or every hash differs.
+                'ip', host(a.ip),
+                'app_version', a.app_version,
+                'signature_ref', a.signature_ref,
                 'occurred_at_utc', to_char(a.occurred_at_utc at time zone 'UTC',
                                            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'utc_offset_min', a.utc_offset_min,
                 'tz_id', a.tz_id,
                 'hash', encode(a.hash, 'hex'),
                 'prev_hash', encode(a.prev_hash, 'hex'))::text
             from keel.audit_event a
-            where a.occurred_at_utc >= @from and a.occurred_at_utc < @to
+            where a.chain_ordinal between @from_ordinal and @to_ordinal
             order by a.chain_ordinal
-            """, from, to);
+            """, ("from_ordinal", bounds.Min), ("to_ordinal", bounds.Max));
         bundle.AddJsonl("data/audit_events.jsonl", audit);
+
+        // The checkpoints are what make the chain worth walking: each is signed
+        // by a key the database never holds and commits to a head hash, so a
+        // rewritten-and-rehashed chain still fails against them.
+        var checkpoints = await JsonRowsAsync(conn, tx, """
+            select jsonb_build_object(
+                'tenant_id', c.tenant_id,
+                'from_ordinal', c.from_ordinal,
+                'to_ordinal', c.to_ordinal,
+                'event_count', c.event_count,
+                'head_hash_hex', c.head_hash_hex,
+                'created_at', to_char(c.created_at at time zone 'UTC',
+                                      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'signature_alg', c.signature_alg,
+                'signing_key_id', c.signing_key_id,
+                'signature_b64', c.signature_b64,
+                'signed_statement', c.signed_statement,
+                'worm_uri', c.worm_uri)::text
+            from keel.checkpoint_verification c
+            where c.signature is not null
+              and c.to_ordinal >= @from_ordinal
+              and c.from_ordinal <= @to_ordinal
+            order by c.from_ordinal
+            """, ("from_ordinal", bounds.Min), ("to_ordinal", bounds.Max));
+        bundle.AddJsonl("data/audit_checkpoints.jsonl", checkpoints);
 
         var templates = await JsonRowsAsync(conn, tx, """
             select jsonb_build_object(
@@ -172,9 +246,15 @@ internal static class ExportCommands
                 values = values.Count,
                 signatures = signatures.Count,
                 auditEvents = audit.Count,
+                auditCheckpoints = checkpoints.Count,
                 templateVersions = templates.Count,
                 renditions
             },
+            // Declared so the verifier's "ordinals A–B dense" finding can be
+            // read against what the export set out to cover.
+            auditChainSegment = bounds.Max >= bounds.Min
+                ? new { fromOrdinal = bounds.Min, toOrdinal = bounds.Max }
+                : null,
             note = "Verify with verify/keel-verify-bundle. Do not trust a copy that fails."
         }, new JsonSerializerOptions { WriteIndented = true });
 
@@ -185,7 +265,12 @@ internal static class ExportCommands
         Console.WriteLine($"entries          : {entries.Count}");
         Console.WriteLine($"values           : {values.Count}");
         Console.WriteLine($"signatures       : {signatures.Count}");
-        Console.WriteLine($"audit events     : {audit.Count}");
+        Console.WriteLine($"audit events     : {audit.Count}" +
+                          (bounds.Max >= bounds.Min
+                              ? $"  (ordinals {bounds.Min}-{bounds.Max})" : ""));
+        Console.WriteLine($"audit checkpoints: {checkpoints.Count}" +
+                          (checkpoints.Count == 0
+                              ? "  (chain head is unattested — see docs/provenance.md)" : ""));
         Console.WriteLine($"template versions: {templates.Count}");
         Console.WriteLine($"renditions       : {renditions}");
         Console.WriteLine($"written          : {outPath}" +
@@ -267,5 +352,39 @@ internal static class ExportCommands
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) rows.Add(r.GetString(0));
         return rows;
+    }
+
+    private static async Task<List<string>> JsonRowsAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string sql,
+        params (string Name, long Value)[] args)
+    {
+        var rows = new List<string>();
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        foreach (var (name, value) in args) cmd.Parameters.AddWithValue(name, value);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) rows.Add(r.GetString(0));
+        return rows;
+    }
+
+    private static async Task<(long Min, long Max)> ScalarPairAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string sql,
+        DateTimeOffset from, DateTimeOffset to)
+    {
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        cmd.Parameters.AddWithValue("from", from.UtcDateTime);
+        cmd.Parameters.AddWithValue("to", to.UtcDateTime);
+        await using var r = await cmd.ExecuteReaderAsync();
+        await r.ReadAsync();
+        return (r.GetInt64(0), r.GetInt64(1));
+    }
+
+    private static async Task<long> ScalarLongAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string sql,
+        DateTimeOffset from, DateTimeOffset to)
+    {
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        cmd.Parameters.AddWithValue("from", from.UtcDateTime);
+        cmd.Parameters.AddWithValue("to", to.UtcDateTime);
+        return (long)(await cmd.ExecuteScalarAsync())!;
     }
 }

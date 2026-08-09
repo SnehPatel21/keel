@@ -29,7 +29,7 @@ The full product and engineering plan lives outside this repo at
 | 9c. Flutter app on top of the protocol | not started |
 | 10. Signatures + workflow state machine | **done**, 14 tests |
 | 11. Shift handover + Handover Health | **done**, 14 tests |
-| 12a. Inspection Export + offline verifier | **done**, 6-step end-to-end |
+| 12a. Inspection Export + offline verifier | **done**, 8-step end-to-end incl. offline audit-chain recomputation |
 | 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
 | 13–16 | not started |
 
@@ -120,6 +120,16 @@ The migration runner additionally fails the build if **any** table with a
 `keel.assert_rls_complete()`. A gap there is a cross-tenant data breach, not a
 warning.
 
+**3. Every view sets `security_invoker = true`.** A PostgreSQL view executes
+with its *owner's* privileges unless told otherwise, and the owner here is a
+superuser — who bypasses RLS unconditionally. Correct policies on every base
+table count for nothing if a view reads around them. All six views in the
+schema did exactly that until migration 0017; it surfaced when an Inspection
+Export for one tenant came out containing another tenant's signed audit
+checkpoints. `keel.assert_view_security()` now fails the migration, and
+`db/tests/0011_view_tenancy_test.sql` compares every view against its base
+table under each tenant.
+
 Test files named `*_asroot.sql` are the one exception to rule 2: they run as a
 superuser because they simulate a hostile privileged operator attacking the
 audit trail directly. See `db/tests/0003_audit_tamper_asroot.sql`.
@@ -178,6 +188,38 @@ real rather than incidental.
 
 Tampering is caught twice over: the checksum fails, **and** the record
 signature stops describing the data.
+
+### The audit trail is verified too, not merely shipped
+
+Including the audit trail satisfies 11.10(e). An audit trail nobody can check
+is a text file, so the verifier recomputes the whole hash chain: it rebuilds
+each event's digest input (`Keel.Export.AuditDigest`, an independent
+reimplementation of `keel.audit_digest_input()`) and re-derives every hash.
+Alteration, insertion and removal are all caught — removal as an ordinal gap,
+because `chain_ordinal` is dense by construction.
+
+Recomputation alone is not enough, and the verifier does not pretend it is: an
+attacker holding the database can edit an event and recompute every hash
+forward, leaving a chain that verifies perfectly against itself. The **signed
+checkpoints**, exported alongside, are what close that. Each was signed by a
+key the database never held and commits to a head hash, which the attacker
+cannot reproduce and cannot re-sign. So the load-bearing line in the output is
+this one:
+
+```
+OK  audit-chain        183 audit event(s) recomputed, ordinals 1–183 dense and unbroken.
+OK  audit-checkpoint   2 signed checkpoint(s) anchor the recomputed chain.
+```
+
+A checkpoint signed by a key the verifier was not given is reported as
+attesting nothing, **not** as tampering. Over a retention period measured in
+decades keys rotate, and an archive will legitimately hold several; crying
+tamper at the wrong one teaches people to ignore the verifier.
+
+`export-e2e.ps1` steps 7 and 8 alter and then delete an audit event, and
+**reseal** the bundle afterwards — recomputing `checksums.sha256` and dropping
+`manifest.sig`, so the checksum and signature layers are satisfied. Only the
+chain is left to catch them. It does.
 
 ## Shift handover
 

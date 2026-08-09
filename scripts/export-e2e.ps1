@@ -25,6 +25,49 @@ function Step($n) { Write-Host "`n===== $n =====" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "FAIL: $m" -ForegroundColor Red; $script:failures++ }
 function Pass($m) { Write-Host "PASS: $m" -ForegroundColor Green }
 
+# Rewrites checksums.sha256 to match the (altered) contents and removes
+# manifest.sig. This is the forger doing their homework: after this, the file
+# hashes agree and there is no signature left to contradict them, so the ONLY
+# thing that can still catch the alteration is the audit chain itself. That is
+# exactly what these steps are here to prove.
+function Reseal($path) {
+    $zip = [IO.Compression.ZipFile]::Open($path, 'Update')
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $lines = @()
+        foreach ($en in $zip.Entries) {
+            if ($en.FullName -eq 'checksums.sha256' -or $en.FullName -eq 'manifest.sig') { continue }
+            $ms = New-Object IO.MemoryStream
+            $st = $en.Open(); $st.CopyTo($ms); $st.Dispose()
+            $hex = -join ($sha.ComputeHash($ms.ToArray()) | ForEach-Object { $_.ToString('x2') })
+            $lines += "$hex  $($en.FullName)"
+        }
+        $cs = $zip.Entries | Where-Object { $_.FullName -eq 'checksums.sha256' }
+        $st = $cs.Open(); $st.SetLength(0)
+        $sw = New-Object IO.StreamWriter($st); $sw.Write((($lines -join "`n") + "`n")); $sw.Dispose()
+        $sig = $zip.Entries | Where-Object { $_.FullName -eq 'manifest.sig' }
+        if ($sig) { $sig.Delete() }
+    } finally { $zip.Dispose() }
+}
+
+function ReadEntry($path, $name) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $en = $zip.Entries | Where-Object { $_.FullName -eq $name }
+        $sr = New-Object IO.StreamReader($en.Open())
+        return $sr.ReadToEnd()
+    } finally { $zip.Dispose() }
+}
+
+function WriteEntry($path, $name, $content) {
+    $zip = [IO.Compression.ZipFile]::Open($path, 'Update')
+    try {
+        $en = $zip.Entries | Where-Object { $_.FullName -eq $name }
+        $st = $en.Open(); $st.SetLength(0)
+        $sw = New-Object IO.StreamWriter($st); $sw.Write($content); $sw.Dispose()
+    } finally { $zip.Dispose() }
+}
+
 Push-Location $repoRoot
 try {
     New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -119,6 +162,14 @@ commit;
     if ($out -notcontains 'SIGNED') { Fail "entry was not signed: $out"; return }
     Pass 'entry captured and signed by the database'
 
+    Step '1b. chain the audit trail and cut a SIGNED checkpoint'
+    # The checkpoint is signed by a key the database never holds. Without one
+    # the exported chain is only self-consistent; with one it is anchored to a
+    # statement made outside the system under audit.
+    dotnet run --project src/Keel.Cli --no-build -- checkpoint --tenant $TENANT --key $priv
+    if ($LASTEXITCODE -ne 0) { Fail 'checkpoint failed'; return }
+    Pass 'audit chain checkpointed and signed'
+
     Step '2. export an Inspection Export bundle'
     dotnet run --project src/Keel.Cli --no-build -- export `
         --tenant $TENANT --from '2026-08-01T00:00:00Z' --to '2026-09-01T00:00:00Z' `
@@ -149,7 +200,7 @@ commit;
     $required = @('manifest.json','README.txt','checksums.sha256','manifest.sig',
                   'data/entries.jsonl','data/parameter_values.jsonl',
                   'data/signatures.jsonl','data/audit_events.jsonl',
-                  'data/template_versions.jsonl')
+                  'data/audit_checkpoints.jsonl','data/template_versions.jsonl')
     $missing = $required | Where-Object { $names -notcontains $_ }
     $renditions = @($names | Where-Object { $_ -like 'renditions/*.html' })
     if ($missing) { Fail "missing from bundle: $($missing -join ', ')" }
@@ -179,6 +230,57 @@ commit;
     if ($LASTEXITCODE -eq 3) { Pass 'wrong public key rejected' }
     else { Fail "expected exit 3, got $LASTEXITCODE" }
     Remove-Item $otherDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    # ---------------------------------------------------------------------
+    # Steps 7 and 8 are the point of the audit-chain verifier. Both RESEAL the
+    # bundle after tampering, so the checksum list agrees and there is no
+    # signature left to fail. Nothing but recomputing the chain can catch them.
+    # ---------------------------------------------------------------------
+
+    Step '7. re-attributing an audit event is caught by the chain, after resealing'
+    $reattributed = Join-Path $work 'reattributed.zip'
+    Copy-Item $bundle $reattributed
+    $audit = ReadEntry $reattributed 'data/audit_events.jsonl'
+    $forged = $audit -replace '"actor_printed_name": "[^"]*"',
+                              '"actor_printed_name": "Someone Who Was Not There"'
+    if ($forged -eq $audit) {
+        Fail 'no actor_printed_name found to alter - the export may be missing digest fields'
+    } else {
+        WriteEntry $reattributed 'data/audit_events.jsonl' $forged
+        Reseal $reattributed
+        $out = dotnet run --project src/Keel.Cli --no-build -- verify-bundle --bundle $reattributed | Out-String
+        $code = $LASTEXITCODE
+        Write-Host $out
+        if ($code -eq 3 -and $out -match 'ALTERED') {
+            Pass 'the chain rejected an event whose actor had been changed'
+        } else {
+            Fail "expected exit 3 naming an ALTERED event, got $code"
+        }
+    }
+
+    Step '8. deleting an audit event is caught as an ordinal gap, after resealing'
+    $redacted = Join-Path $work 'redacted.zip'
+    Copy-Item $bundle $redacted
+    $audit = ReadEntry $redacted 'data/audit_events.jsonl'
+    $lines = @($audit -split "`n" | Where-Object { $_.Trim() })
+    if ($lines.Count -lt 3) {
+        Fail "need at least 3 audit events to test deletion, have $($lines.Count)"
+    } else {
+        # Remove one from the middle: 11.10(e) says record changes shall not
+        # obscure previously recorded information, and a quiet deletion is the
+        # purest form of obscuring.
+        $kept = @($lines[0..($lines.Count - 3)] + $lines[$lines.Count - 1])
+        WriteEntry $redacted 'data/audit_events.jsonl' (($kept -join "`n") + "`n")
+        Reseal $redacted
+        $out = dotnet run --project src/Keel.Cli --no-build -- verify-bundle --bundle $redacted | Out-String
+        $code = $LASTEXITCODE
+        Write-Host $out
+        if ($code -eq 3 -and $out -match 'missing from this export') {
+            Pass 'the chain reported the removed event as an ordinal gap'
+        } else {
+            Fail "expected exit 3 naming a missing event, got $code"
+        }
+    }
 }
 finally {
     Pop-Location
@@ -189,5 +291,5 @@ finally {
 Write-Host ''
 if ($failures -gt 0) { Write-Host "$failures export e2e check(s) FAILED" -ForegroundColor Red; exit 1 }
 Write-Host 'INSPECTION EXPORT END-TO-END PASSED' -ForegroundColor Green
-# Steps 5 and 6 deliberately end in exit 3.
+# Steps 5-8 deliberately end in exit 3.
 exit 0
