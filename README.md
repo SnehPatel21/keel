@@ -354,9 +354,47 @@ Two things it does own:
   who could name their own tenant would be constrained only by RLS, and RLS
   is a second line of defence that must never be the first.
 
-**Still to wire:** SQLCipher-backed storage in place of the JSON-Lines file,
-and mutual TLS in front of the bearer token (the plan's production shape —
-it lives in the reverse proxy, not in this repo).
+### The store contract
+
+There are three `OutboxStore` implementations — in-memory, JSON Lines, and
+SQLite — and **one definition of what "behaves correctly" means**. It lives
+in `keel_core/lib/src/outbox_store_contract.dart` as executable obligations,
+not in a test directory, because the store that will actually ship is
+SQLCipher on a rugged Android device: it cannot be written here, so what it
+has to do is written down in code instead. All three run the same eleven
+cases.
+
+The obligations are the ones the offline story rests on: operations survive a
+reopen, states and refusal messages survive with them, the payload
+round-trips exactly (including nulls, decimals and non-ASCII), the counter
+never goes backwards, a lost counter is recovered from the operations, and a
+2,000-operation backlog reloads intact.
+
+### Encryption: what is and is not proven
+
+`PRAGMA key` is **silently accepted and ignored** by a plain SQLite build. A
+device whose SQLCipher link failed therefore produces a plaintext database
+indistinguishable from an encrypted one — until somebody pulls the device
+apart.
+
+So `bootstrap()` reads the file header back. Plain SQLite writes the ASCII
+string `SQLite format 3`; SQLCipher encrypts from byte zero. If the header is
+readable, the app **refuses to start**:
+
+> The outbox database is NOT encrypted. PRAGMA key was accepted and ignored,
+> which means this build is running plain SQLite rather than SQLCipher.
+> Refusing to start: continuing would write regulated process data to the
+> device in the clear.
+
+This machine has plain SQLite, which is exactly what that failure looks like
+— so the refusal is *exercised* by the test suite rather than merely written.
+What is **not** proven here is the encryption itself: there is no SQLCipher
+binary and no device to run one on. The storage behaviour is proven; the
+cipher is not, and the check exists so that gap cannot ship silently.
+
+**Still to wire:** mutual TLS in front of the bearer token — the plan's
+production shape, which lives in the reverse proxy and the CA rather than in
+this repo.
 
 ## Limit Replay
 

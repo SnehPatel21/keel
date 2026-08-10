@@ -17,6 +17,8 @@ dependencies:
   # package is an SBOM entry somebody has to justify.
   keel_core:
     path: ../keel_core
+  sqlite3: ^2.9.4
+  sqlite3_flutter_libs: ^0.5.42
 
 dev_dependencies:
   flutter_test:

@@ -299,6 +299,36 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-10 — Device storage: a contract, and an honest gap
+
+| Decision | Reason |
+|---|---|
+| **The store contract lives in `lib/`, not `test/`** | The store that ships is SQLCipher on a rugged Android device — it cannot be written in this repository or tested on this machine. What *can* be done is write down exactly what it has to do, in code, so the day it is written it is either provably correct or provably not. It is dependency free (no `package:test`) so any package can run it. |
+| Three implementations, one definition of correct | In-memory, JSON Lines and SQLite all run the same eleven obligations. Without a shared contract the implementation used in tests and the one that ships to a plant get held to different standards, and the difference surfaces in the field. |
+| `package:sqlite3` rather than Drift | The plan named Drift, and for a schema with relations it would be right. This is one append-mostly table read in its entirety at launch: an ORM and its code generator adds a build step, generated files and two SBOM entries to save about forty lines. Same library underneath, none of that. |
+| `PRAGMA synchronous = FULL` | Durability over speed. An operator is not going to walk the round again because a write was still in the OS page cache when the battery died. |
+| A settled operation is never deleted | The ledger has to show what happened to something, and "it is gone" is not an answer an operator can act on. |
+
+### The encryption gap, and the check that keeps it from shipping silently
+
+`PRAGMA key` is **silently accepted and ignored** by a plain SQLite build. A
+device whose SQLCipher link failed therefore writes a plaintext database that
+is indistinguishable from an encrypted one — until somebody pulls the device
+apart.
+
+`bootstrap()` reads the file header back: plain SQLite writes the ASCII
+string `SQLite format 3`, SQLCipher encrypts from byte zero. A readable
+header means the app **refuses to start**.
+
+| | |
+|---|---|
+| **Proven here** | The storage behaviour — all eleven contract obligations against SQLite — and that the refusal fires. This machine has plain SQLite, which is exactly what a failed SQLCipher link looks like, so the refusal is exercised rather than merely written. |
+| **Not proven here** | The encryption itself. There is no SQLCipher binary and no device to run one on. Saying "encrypted device storage: done" would be a claim with no test behind it. |
+
+The check exists precisely because the gap is invisible: a build
+misconfiguration produces an app that appears to work while writing regulated
+process data to a device in the clear.
+
 ## 2026-08-10 — The queries behind the AI tools
 
 The catalog declared 28 tools and had nothing to execute. This is what it
