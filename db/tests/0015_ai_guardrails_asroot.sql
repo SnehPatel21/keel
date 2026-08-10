@@ -274,6 +274,51 @@ begin
     raise notice 'PASS I9: % calls remaining today', v_after;
 end $$;
 
+-- ---------------------------------------------------------------------
+\echo ''
+\echo '--- I10: the tool queries themselves are tenant scoped ---'
+-- db/tests/0017 proves every tool EXECUTES; this proves that when the AI
+-- role runs one, row-level security is what bounds the answer. It lives here
+-- rather than there because it needs SET ROLE, which keel_app cannot do --
+-- and a test that asserts what the AI role can see, while running as a role
+-- that is not it, proves nothing.
+set local role keel_ai_readonly;
+set local app.tenant_id = :TENANT_A;
+
+-- Asserted against the two assets I2 created in this same transaction, one
+-- per tenant. Deliberately not a row count over data some other test might
+-- have left behind: this file must mean the same thing on a database that
+-- was created a second ago.
+do $$
+declare
+    r          jsonb;
+    found_own  boolean;
+    found_other boolean;
+begin
+    r := keel.ai_invoke('resolve_asset', jsonb_build_object('text', 'AI-SITE-A'), 20);
+    found_own := exists (select 1 from jsonb_array_elements(r -> 'data') e
+                          where e ->> 'code' = 'AI-SITE-A');
+    if not found_own then
+        raise exception 'FAIL I10: the AI role could not find its own tenant''s asset, '
+                        'so this proves nothing';
+    end if;
+
+    -- Same query, other tenant. Tenant A's asset must be invisible.
+    perform set_config('app.tenant_id', '00000000-0000-7000-8000-00000000000b', true);
+    r := keel.ai_invoke('resolve_asset', jsonb_build_object('text', 'AI-SITE-A'), 20);
+    found_other := exists (select 1 from jsonb_array_elements(r -> 'data') e
+                            where e ->> 'code' = 'AI-SITE-A');
+
+    if found_other then
+        raise exception
+            'FAIL I10: a tool run under tenant B returned tenant A''s asset. The query '
+            'is not bounded by row-level security.';
+    end if;
+
+    raise notice 'PASS I10: the same tool call finds AI-SITE-A under its own tenant and '
+                 'nothing under the other - bounded by RLS, not by an argument';
+end $$;
+
 rollback;
 
 \echo ''

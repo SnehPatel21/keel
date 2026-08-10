@@ -299,6 +299,40 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-10 — The queries behind the AI tools
+
+The catalog declared 28 tools and had nothing to execute. This is what it
+executes.
+
+| Decision | Reason |
+|---|---|
+| **One dispatcher, not 28 functions** | The envelope — row cap, truncation flag, citations — must be identical for every tool. 28 copies is 28 chances for one to forget the cap or return rows with no source. One place to get wrong, one place to test. |
+| Every result carries `sources` | The UI renders each number as a link to the records it came from. An answer with no way back to the record is what the Tulip reviewer meant by "not accurate, which is a red flag in a GXP regulated system". |
+| Queries fetch `cap + 1` rows | So the envelope can SEE there was more and say so. Capping in SQL alone returns exactly the cap with `truncated: false` — an answer cut short claiming to be complete. Found by `db/tests/0017` Q4, which failed on the first implementation for exactly this reason. |
+| No query takes a tenant argument | Every one relies on RLS and the session tenant. A query reading a tenant from the arguments would be one a model could point elsewhere. Asserted by a C# test that greps the migration. |
+| An unknown tool **raises** rather than returning an empty envelope | Returning `[]` would make a typo look like "no results", which is the most misleading answer this system could give. |
+| The catalog↔implementation drift is guarded from **both** sides | `db/tests/0017` asserts every name in `keel.ai_implemented_tools()` executes; `Keel.Ai.Tests` asserts that list and the catalog are the same set. Either alone lets one side grow. A tool a model can select and the server cannot run is worse than a missing tool: it fails at the last moment for no reason the operator can see. |
+| Guarded actions return a preview and change nothing | There is no code path from any of them to a write, and Q5 asserts the record count is unchanged after one runs. |
+| A round instance is joined to its asset through its **shift**, not a column | `round_instance` carries no asset: it belongs to a shift, and the shift carries the scope the round runs over. |
+
+### And the mirror of an old trap
+
+`0015` I10 and `0017` Q4 passed on a used database and failed on a fresh one:
+both relied on rows other tests had created but never committed. The fix in
+each case was to assert against data the test seeds itself — I10 against the
+two assets it creates one per tenant, Q4 against four entries of its own.
+
+This is the same failure as "only passes on a clean database", inverted, and
+it is worth naming: **a test may depend on nothing but the schema and what it
+puts there itself.**
+
+### Two bugs in the tooling, again
+
+| Bug | Consequence |
+|---|---|
+| `db-migrate.ps1`'s immutability error used `-f` on a concatenation without its own parentheses. **`-f` binds tighter than `+`**, so the format applied only to the final fragment — which has no placeholders. | The error said "Migration {0} has changed" without naming the migration, the applied checksum, or the current one. Every field it existed to report was missing. |
+| The AI role check needed `SET ROLE`, which `keel_app` cannot do. | Moved into the superuser suite that already does it, rather than weakening the other checks by running the whole file as a superuser — a test that asserts what the AI role can see while running as a different role proves nothing. |
+
 ## 2026-08-10 — The sync API, and what only a real client could find
 
 **The gate: a real Dart client, over real HTTP, against the real API, against

@@ -35,7 +35,8 @@ The full product and engineering plan lives outside this repo at
 | 12b. PDF/A rendering pipeline | not started (needs Gotenberg) |
 | 13. Beachhead modules (overrides, proof tests, PSM records, deviations) | **done**, 19 tests incl. the blocking gate |
 | 14. Edge provenance: sessions, gaps, StatusCode | **done** (server + logic), 10 SQL + 28 .NET tests; OPC UA / MQTT transport deferred |
-| 15. AI tool layer + eval harness | **done** (catalog, guardrails, evals), 9 SQL + 24 .NET tests; needs a model endpoint to score tool selection |
+| 15. AI tool layer + eval harness | **done** (catalog, guardrails, evals), 10 SQL + 24 .NET tests; needs a model endpoint to score tool selection |
+| 15b. The queries behind the tools | **done**, all 28 execute with citations and a truncation flag; drift guarded from both sides |
 | 16. Limit Replay | **done**, 8 SQL tests against a hand-computed period + 6-step end-to-end |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
@@ -450,6 +451,37 @@ does not reach out to one. What *is* checked is that the suite is internally
 valid — every expected tool exists, every expected argument is one that tool
 declares, every enum value is allowed, and every tool has at least one case.
 An eval set that has rotted against the catalog reports a score about nothing.
+
+### The queries behind the tools
+
+All 28 execute, through **one dispatcher rather than 28 functions**: the
+envelope — row cap, truncation flag, citations — has to be identical for
+every tool, and 28 copies of it is 28 chances for one to forget the cap or
+return rows with no source.
+
+```
+PASS Q1: all 28 tools execute and return a complete envelope
+PASS Q3: 1 row(s), each citable back to its entry
+PASS Q4: capped to 2 row(s), truncated=true travels with the data
+```
+
+**Every result carries its sources.** The UI renders each number as a link to
+the records it came from — that citation path is what makes an assistant
+credible in a regulated plant.
+
+**Truncation travels with the data.** The queries fetch `cap + 1` rows
+precisely so the envelope can *see* there was more. Capping in SQL alone
+would hand back exactly the cap with `truncated: false` — an answer that was
+cut short claiming to be complete.
+
+**The catalog is in C# and the queries are in SQL, so a test keeps them in
+step from both sides**: `db/tests/0017` asserts every declared tool executes,
+and `Keel.Ai.Tests` asserts the declaration and the catalog are the same set.
+A tool a model can select and the server cannot run is worse than a missing
+tool — the model picks it, fills its arguments correctly, and the request
+dies at the last moment for no reason the operator can see. An unknown tool
+*raises*, because returning an empty envelope would make a typo look like
+"no results", which is the most misleading answer this system could give.
 
 ## Machine-sourced values, and why staleness is derived
 

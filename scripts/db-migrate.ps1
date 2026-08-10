@@ -93,9 +93,13 @@ function Invoke-Psql {
 
         if ($applied.ContainsKey($f.Name)) {
             if ($applied[$f.Name] -ne $checksum) {
-                throw ("Migration {0} has already been applied but its contents have changed.`n" +
-                       "  applied checksum : {1}`n  current checksum : {2}`n" +
-                       "Applied migrations are immutable. Add a new migration instead." `
+                # The concatenation needs its OWN parentheses: -f binds tighter
+                # than +, so without them the format applies only to the last
+                # fragment -- which has no placeholders -- and the error comes
+                # out saying "Migration {0} has changed" without naming it.
+                throw (("Migration {0} has already been applied but its contents have changed.`n" +
+                        "  applied checksum : {1}`n  current checksum : {2}`n" +
+                        "Applied migrations are immutable. Add a new migration instead.") `
                        -f $f.Name, $applied[$f.Name], $checksum)
             }
             Write-Host ("  = {0}" -f $f.Name) -ForegroundColor DarkGray
