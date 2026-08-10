@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keel_app/main.dart';
+import 'package:keel_app/platform_store_io.dart';
 import 'package:keel_app/sqlite_outbox_store.dart';
 import 'package:keel_core/keel_core.dart';
 

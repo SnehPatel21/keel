@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keel_core/keel_core.dart';
+import 'package:keel_app/capture_screen.dart';
 import 'package:keel_app/main.dart';
 import 'package:keel_app/sync_ledger_screen.dart';
 
@@ -29,6 +30,20 @@ class _DeadServer implements SyncTransport {
 }
 
 Outbox _outbox() => Outbox(InMemoryOutboxStore(), deviceId: 'test-device');
+
+/// Enough configuration for capture to build a real ENTRY_SUBMIT payload.
+/// Deliberately not `isConfigured`, so the widget tests never reach out.
+const _demoConfig = AppConfig(
+  serverUrl: '',
+  token: '',
+  deviceId: 'test-device',
+  templateVersionId: '00000000-0000-7000-8000-000000000001',
+  assetId: '00000000-0000-7000-8000-000000000002',
+  templateParameterId: '00000000-0000-7000-8000-000000000003',
+  actorId: '00000000-0000-7000-8000-000000000004',
+  parameterName: 'Main steam pressure',
+  unit: 'bar',
+);
 
 Widget _ledgerApp(Outbox box, SyncEngine engine, {DateTime? now}) => MaterialApp(
       home: SyncLedgerScreen(
@@ -141,23 +156,33 @@ void main() {
     // says "sent" when the device has no connection is the lie that costs
     // the operator's trust the first time they check.
     final box = _outbox();
-    await tester.pumpWidget(MaterialApp(home: CaptureScreen(outbox: box)));
+    await tester.pumpWidget(MaterialApp(
+        home: CaptureScreen(config: _demoConfig, outbox: box)));
 
     await tester.enterText(find.byKey(const Key('capture-field')), '9.8');
     await tester.tap(find.byKey(const Key('capture-submit')));
     await tester.pump();
 
     expect(find.byKey(const Key('capture-confirmation')), findsOneWidget);
-    expect(find.textContaining('Saved on this device'), findsOneWidget);
-    expect(find.textContaining('sent'), findsNothing);
+
+    // Scoped to the CONFIRMATION, not the whole screen. Explanatory copy
+    // elsewhere may legitimately use the word ("nothing is sent twice"); what
+    // must never happen is the confirmation of a save claiming a send.
+    final confirmation = tester
+        .widget<Text>(find.byKey(const Key('capture-confirmation')))
+        .data!;
+    expect(confirmation, contains('Saved on this device'));
+    expect(confirmation.toLowerCase(), isNot(contains('sent')));
+    expect(confirmation.toLowerCase(), isNot(contains('uploaded')));
+
     expect(box.outstanding, hasLength(1));
   });
 
   testWidgets('the pending count is on the tab, not hidden in a settings page',
       (tester) async {
     final box = _outbox();
-    final engine = SyncEngine(box, _OkServer());
-    await tester.pumpWidget(KeelApp(outbox: box, engine: engine));
+
+    await tester.pumpWidget(KeelApp(config: _demoConfig, store: box.store));
 
     expect(find.byType(Badge), findsOneWidget);
 
@@ -174,8 +199,7 @@ void main() {
   testWidgets('the ledger is reachable in one tap from anywhere',
       (tester) async {
     final box = _outbox();
-    await tester.pumpWidget(
-        KeelApp(outbox: box, engine: SyncEngine(box, _OkServer())));
+    await tester.pumpWidget(KeelApp(config: _demoConfig, store: box.store));
 
     await tester.tap(find.text('Sync'));
     await tester.pumpAndSettle();

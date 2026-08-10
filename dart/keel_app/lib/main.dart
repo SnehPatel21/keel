@@ -1,12 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:keel_core/keel_core.dart';
 
-import 'sqlite_outbox_store.dart';
+import 'capture_screen.dart';
+import 'platform_store.dart';
 import 'sync_ledger_screen.dart';
 
-/// The operator app shell.
+/// The operator app.
 ///
 /// Everything that decides whether data survives lives in keel_core, behind
 /// interfaces, and is proven by the §C.8 acceptance matrix without a device,
@@ -15,68 +14,89 @@ import 'sync_ledger_screen.dart';
 /// Designed for the 55-year-old panel operator, not for the demo: large
 /// targets, plain words, and a sync state that is always visible rather than
 /// hidden behind a settings page.
+///
+/// Configured at launch by scripts/demo.ps1, which registers a device, issues
+/// it a token and passes both in:
+///
+///   flutter run -d chrome
+///     --dart-define=KEEL_SERVER=http://127.0.0.1:5199
+///     --dart-define=KEEL_TOKEN=...
+///     --dart-define=KEEL_DEVICE_ID=...
 void main() {
-  // Until the device is enrolled there is no key, no server and no device
-  // id, so nothing is persisted. Enrolment calls [bootstrap] with a
-  // directory from the platform and a key from the keystore.
-  final outbox = Outbox(InMemoryOutboxStore(), deviceId: 'unregistered');
-  final engine = SyncEngine(outbox, _UnconfiguredTransport());
-  runApp(KeelApp(outbox: outbox, engine: engine));
+  const server = String.fromEnvironment('KEEL_SERVER');
+  const token = String.fromEnvironment('KEEL_TOKEN');
+  const deviceId = String.fromEnvironment('KEEL_DEVICE_ID');
+
+  final config = AppConfig(
+    serverUrl: server,
+    token: token,
+    deviceId: deviceId.isEmpty ? 'unregistered' : deviceId,
+    templateVersionId: const String.fromEnvironment('KEEL_TEMPLATE_VERSION_ID'),
+    assetId: const String.fromEnvironment('KEEL_ASSET_ID'),
+    templateParameterId:
+        const String.fromEnvironment('KEEL_TEMPLATE_PARAMETER_ID'),
+    actorId: const String.fromEnvironment('KEEL_ACTOR_ID'),
+    parameterName: const String.fromEnvironment('KEEL_PARAMETER_NAME',
+        defaultValue: 'Reading'),
+    unit: const String.fromEnvironment('KEEL_UNIT', defaultValue: ''),
+  );
+
+  runApp(KeelApp(config: config, store: openOutboxStore()));
 }
 
-/// Opens the encrypted outbox, or refuses to run.
-///
-/// [directory] comes from the platform (application support directory) and
-/// [key] from the platform keystore. Neither is stored by the app.
-///
-/// THE REFUSAL IS THE POINT. `PRAGMA key` is silently accepted and ignored by
-/// a plain SQLite build, so a build that failed to link SQLCipher produces a
-/// plaintext database indistinguishable from an encrypted one — until
-/// somebody pulls the device apart. Reading the file header back is the only
-/// way to tell, and starting anyway would mean writing regulated process
-/// data unencrypted onto a device that leaves the control room.
-///
-/// Throwing here is deliberately worse than an unhelpful error: the
-/// alternative is an app that appears to work.
-Outbox bootstrap({
-  required String directory,
-  required String key,
-  required String deviceId,
-  bool requireEncryption = true,
-}) {
-  final path = '$directory/keel-outbox.db';
-  final store = SqliteOutboxStore.openEncrypted(path, key);
+class AppConfig {
+  const AppConfig({
+    required this.serverUrl,
+    required this.token,
+    required this.deviceId,
+    this.templateVersionId = '',
+    this.assetId = '',
+    this.templateParameterId = '',
+    this.actorId = '',
+    this.parameterName = 'Reading',
+    this.unit = '',
+  });
 
-  if (requireEncryption) {
-    final f = File(path);
-    // A database that does not exist yet has no header to read; force one.
-    if (!f.existsSync() || f.lengthSync() < 16) {
-      store.writeCounter(store.readCounter());
-    }
-    final header = f.readAsBytesSync().take(16).toList();
-    if (!looksEncrypted(header)) {
-      store.dispose();
-      throw StateError(
-          'The outbox database at $path is NOT encrypted. PRAGMA key was '
-          'accepted and ignored, which means this build is running plain '
-          'SQLite rather than SQLCipher. Refusing to start: continuing would '
-          'write regulated process data to the device in the clear.');
-    }
-  }
+  final String serverUrl;
+  final String token;
+  final String deviceId;
+  final String templateVersionId;
+  final String assetId;
+  final String templateParameterId;
+  final String actorId;
+  final String parameterName;
+  final String unit;
 
-  return Outbox(store, deviceId: deviceId);
+  bool get isConfigured =>
+      serverUrl.isNotEmpty && token.isNotEmpty && templateVersionId.isNotEmpty;
 }
 
 class KeelApp extends StatelessWidget {
-  const KeelApp({super.key, required this.outbox, required this.engine});
+  KeelApp({super.key, required this.config, required OutboxStore store})
+      : outbox = Outbox(store, deviceId: config.deviceId) {
+    engine = SyncEngine(
+      outbox,
+      config.isConfigured
+          ? HttpSyncTransport(
+              baseUrl: config.serverUrl,
+              token: config.token,
+              deviceId: config.deviceId,
+              appVersion: 'keel_app/0.1.0',
+            )
+          : _UnconfiguredTransport(),
+      batchSize: 100,
+    );
+  }
 
+  final AppConfig config;
   final Outbox outbox;
-  final SyncEngine engine;
+  late final SyncEngine engine;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Keel',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1B4965)),
         useMaterial3: true,
@@ -84,14 +104,20 @@ class KeelApp extends StatelessWidget {
         // the goal.
         listTileTheme: const ListTileThemeData(minVerticalPadding: 12),
       ),
-      home: HomeShell(outbox: outbox, engine: engine),
+      home: HomeShell(config: config, outbox: outbox, engine: engine),
     );
   }
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.outbox, required this.engine});
+  const HomeShell({
+    super.key,
+    required this.config,
+    required this.outbox,
+    required this.engine,
+  });
 
+  final AppConfig config;
   final Outbox outbox;
   final SyncEngine engine;
 
@@ -108,8 +134,16 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       body: switch (_tab) {
-        0 => CaptureScreen(outbox: widget.outbox, onChanged: () => setState(() {})),
-        _ => SyncLedgerScreen(ledger: ledger, engine: widget.engine),
+        0 => CaptureScreen(
+            config: widget.config,
+            outbox: widget.outbox,
+            onChanged: () => setState(() {}),
+          ),
+        _ => SyncLedgerScreen(
+            ledger: ledger,
+            engine: widget.engine,
+            onChanged: () => setState(() {}),
+          ),
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -121,6 +155,7 @@ class _HomeShellState extends State<HomeShell> {
             // The pending count is on the tab itself. An operator should
             // never have to go looking to find out whether their shift's
             // work has left the device.
+            key: const Key('nav-sync'),
             icon: Badge(
               isLabelVisible: ledger.pendingCount > 0,
               label: Text('${ledger.pendingCount}'),
@@ -134,89 +169,12 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// A deliberately minimal capture screen: enough to put real operations into
-/// the outbox so the ledger has something to show.
-class CaptureScreen extends StatefulWidget {
-  const CaptureScreen({super.key, required this.outbox, this.onChanged});
-
-  final Outbox outbox;
-  final VoidCallback? onChanged;
-
-  @override
-  State<CaptureScreen> createState() => _CaptureScreenState();
-}
-
-class _CaptureScreenState extends State<CaptureScreen> {
-  final _controller = TextEditingController();
-  String? _confirmation;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final text = _controller.text.trim();
-    if (text.isEmpty) return;
-
-    widget.outbox.add(
-      type: OpType.entrySubmit,
-      payload: {'value': text},
-    );
-    _controller.clear();
-
-    // The message says SAVED, not SENT. Those are different things, and a
-    // system that blurs them is one an operator eventually catches lying.
-    setState(() => _confirmation = 'Saved on this device. It will sync when '
-        'there is a connection.');
-    widget.onChanged?.call();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Capture')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('capture-field'),
-              controller: _controller,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: Theme.of(context).textTheme.headlineMedium,
-              decoration: const InputDecoration(
-                labelText: 'Reading',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('capture-submit'),
-              onPressed: _submit,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Save'),
-              ),
-            ),
-            if (_confirmation != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(_confirmation!, key: const Key('capture-confirmation')),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Until a server URL is configured, sync fails loudly rather than pretending.
+/// Until a server is configured, sync fails loudly rather than pretending.
 class _UnconfiguredTransport implements SyncTransport {
   @override
   Future<List<Receipt>> submit(List<PendingOperation> batch) async {
-    throw StateError('No server configured. Sign in to set one.');
+    throw StateError(
+        'No server configured. Launch through scripts/demo.ps1, which '
+        'registers a device and passes its address and token in.');
   }
 }

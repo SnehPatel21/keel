@@ -19,10 +19,14 @@ class SyncLedgerScreen extends StatefulWidget {
     required this.ledger,
     required this.engine,
     this.now,
+    this.onChanged,
   });
 
   final SyncLedger ledger;
   final SyncEngine engine;
+
+  /// Lets the shell repaint the pending badge after a sync.
+  final VoidCallback? onChanged;
 
   /// Injected in tests so "nine hours old" is a fact and not a race.
   final DateTime? now;
@@ -47,6 +51,7 @@ class _SyncLedgerScreenState extends State<SyncLedgerScreen> {
       setState(() => _lastResult = 'Sync could not start: $e');
     } finally {
       if (mounted) setState(() => _syncing = false);
+      widget.onChanged?.call();
     }
   }
 
