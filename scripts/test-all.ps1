@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $failed   = 0
 
-Write-Host "`n########## 1/7  regenerate conformance fixtures ##########" -ForegroundColor Magenta
+Write-Host "`n########## 1/8  regenerate conformance fixtures ##########" -ForegroundColor Magenta
 python (Join-Path $repoRoot 'spec\tools\gen_canon_fixture.py')
 if ($LASTEXITCODE -ne 0) { Write-Host 'canon fixture generation FAILED' -ForegroundColor Red; $failed++ }
 python (Join-Path $repoRoot 'spec\tools\gen_expr_fixture.py')
@@ -34,7 +34,7 @@ python (Join-Path $repoRoot 'spec\tools\check_fixture_drift.py')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
-Write-Host "`n########## 2/7  database suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 2/8  database suite ##########" -ForegroundColor Magenta
 if ($Recreate) {
     & (Join-Path $PSScriptRoot 'db-migrate.ps1') -Recreate
 } else {
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { $failed++ }
 & (Join-Path $PSScriptRoot 'db-test.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 3/7  .NET suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3/8  .NET suite ##########" -ForegroundColor Magenta
 Push-Location $repoRoot
 dotnet test --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
@@ -53,7 +53,7 @@ dotnet build src/Keel.Cli --nologo -v q
 if ($LASTEXITCODE -ne 0) { $failed++ }
 Pop-Location
 
-Write-Host "`n########## 3b/7  Dart suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3b/8  Dart suite ##########" -ForegroundColor Magenta
 # The Dart package runs the SAME conformance fixtures as the .NET and
 # PostgreSQL suites. That is the point: one implementation passing proves
 # nothing about a specification whose whole purpose is cross-implementation
@@ -72,7 +72,7 @@ if (Test-Path $dartExe) {
     $failed++
 }
 
-Write-Host "`n########## 3c/7  Flutter app widget suite ##########" -ForegroundColor Magenta
+Write-Host "`n########## 3c/8  Flutter app widget suite ##########" -ForegroundColor Magenta
 # The shell over keel_core. Widget tests run headless, so the screens are
 # verified without a device -- what is checked is that the app tells the
 # operator the truth, not that it renders.
@@ -87,20 +87,28 @@ if (Test-Path $flutterExe) {
     $failed++
 }
 
-Write-Host "`n########## 4/7  audit CLI end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 4/8  audit CLI end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'cli-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 5/7  config-as-code end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 5/8  config-as-code end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'config-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 6/7  Inspection Export end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 6/8  Inspection Export end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'export-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
-Write-Host "`n########## 7/7  Limit Replay end-to-end ##########" -ForegroundColor Magenta
+Write-Host "`n########## 7/8  Limit Replay end-to-end ##########" -ForegroundColor Magenta
 & (Join-Path $PSScriptRoot 'replay-e2e.ps1')
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
+Write-Host "`n########## 8/8  sync API end-to-end ##########" -ForegroundColor Magenta
+# The only suite that exercises the real wire format: a real Dart client over
+# real HTTP against the real API against the real database. Everything else
+# runs against a fake, correctly -- a fake can drop a connection at a moment a
+# real network cannot -- but a fake cannot prove the protocol.
+& (Join-Path $PSScriptRoot 'api-e2e.ps1')
 if ($LASTEXITCODE -ne 0) { $failed++ }
 
 Write-Host ''

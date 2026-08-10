@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Keel.Ai/Keel.Ai.csproj" />
+    <Project Path="src/Keel.Api/Keel.Api.csproj" />
     <Project Path="src/Keel.Attestation/Keel.Attestation.csproj" />
     <Project Path="src/Keel.Canonical/Keel.Canonical.csproj" />
     <Project Path="src/Keel.Cli/Keel.Cli.csproj" />

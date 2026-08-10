@@ -119,8 +119,21 @@ begin
         '00000000-0000-7000-8000-00000000e001', 'ENTRY_SUBMIT', 1, clock_timestamp(),
         pg_temp.mk_payload('01900000-0000-7000-8000-00000000a001', 9.8,
                            '2026-04-10T06:00:00Z'));
-    if r.status <> 'ACCEPTED' then
-        raise exception 'FAIL Y2: replay returned % instead of the stored receipt', r.status;
+    -- DUPLICATE, not ACCEPTED. The device needs to know it sent this twice.
+    -- See migration 0027: the contract declared DUPLICATE and the server
+    -- never emitted it, which only an end-to-end run against the real API
+    -- could show, because the fake the §C.8 matrix runs against modelled the
+    -- protocol correctly and the server did not.
+    if r.status <> 'DUPLICATE' then
+        raise exception 'FAIL Y2: replay returned % rather than DUPLICATE', r.status;
+    end if;
+
+    -- And the STORED receipt is untouched. It says what happened to the
+    -- operation; the response says what happened to this submission. Two
+    -- different questions, both answered truthfully.
+    if (select status from keel.operation_receipt
+         where id = '00000000-0000-7000-8000-000000009001') <> 'ACCEPTED' then
+        raise exception 'FAIL Y2: the stored receipt was rewritten by a replay';
     end if;
 
     select count(*) into n from keel.log_entry
@@ -131,7 +144,8 @@ begin
      where entry_id = '01900000-0000-7000-8000-00000000a001';
     if n <> 1 then raise exception 'FAIL Y2: % values after replay', n; end if;
 
-    raise notice 'PASS Y2: replay returned the stored receipt; still 1 entry, 1 value';
+    raise notice 'PASS Y2: replay reported DUPLICATE, stored receipt unchanged, '
+                 'still 1 entry and 1 value';
 end $$;
 
 \echo ''

@@ -165,16 +165,27 @@ end $$;
 do $$
 declare n int;
 begin
+    -- Scoped to this test's own source, not to a bare value. Every other
+    -- assertion here reads machine_value_provenance, which filters to
+    -- machine sources; this one reads parameter_value directly, so a value
+    -- of 9.20 written by ANY other fixture would count. That is how this
+    -- test started failing the moment scripts/api-e2e.ps1 began writing
+    -- realistic readings into the same tenant.
     begin
-        update keel.parameter_value set num_value = 0 where num_value = 9.20;
+        update keel.parameter_value set num_value = 0
+         where num_value = 9.20
+           and source_tag_source_id = '00000000-0000-7000-8000-0000000e0c01';
         raise exception 'FAIL P3: a machine value was updated';
     exception when sqlstate '23001' or sqlstate '42501' then
         null;
     end;
 
-    select count(*) into n from keel.parameter_value where num_value = 9.20;
+    select count(*) into n from keel.parameter_value
+     where num_value = 9.20
+       and source_tag_source_id = '00000000-0000-7000-8000-0000000e0c01';
     if n <> 1 then
-        raise exception 'FAIL P3: the stale reading is gone; it must remain readable';
+        raise exception 'FAIL P3: expected exactly 1 stale reading from this source, '
+                        'found %; it must remain readable and unchanged', n;
     end if;
     raise notice 'PASS P3: the value is still there, unchanged, and reported AFTER_DEATH '
                  'by derivation';

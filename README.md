@@ -27,7 +27,8 @@ The full product and engineering plan lives outside this repo at
 | 8. DST-safe shift + round scheduling | **done**, 12 tests incl. the 9h/7h gate |
 | 9a. Dart `keel_core`: KCF + KeelExpr on device | **done**, 193 tests; both fixtures now multi-implementation |
 | 9b. Offline sync protocol + device registry + sync ledger | **done** (server side), 11 tests |
-| 9c. Device outbox, sync engine, ledger + app shell | **done**, full §C.8 matrix green (16 Dart) + 9 widget tests; HTTP transport and SQLCipher storage still to wire |
+| 9c. Device outbox, sync engine, ledger + app shell | **done**, full §C.8 matrix green (16 Dart) + 9 widget tests |
+| 9d. Sync API + HTTP transport | **done**, 8-step end-to-end: a real Dart client over real HTTP against the real database |
 | 10. Signatures + workflow state machine | **done**, 14 tests |
 | 11. Shift handover + Handover Health | **done**, 14 tests |
 | 12a. Inspection Export + offline verifier | **done**, 8-step end-to-end incl. offline audit-chain recomputation |
@@ -313,9 +314,48 @@ capture says **"Saved on this device"** and never "sent", because those are
 different things and a system that blurs them is one an operator eventually
 catches lying.
 
-**Still to wire:** the HTTP transport against `/sync/operations`, and
-SQLCipher-backed storage in place of the JSON-Lines file. Both are
-implementations of interfaces the matrix already exercises.
+### And then against a real server
+
+```
+PASS: 120 accepted, 0 failed, 0 still pending — zero loss over the wire
+PASS: 120 receipts, one per operation
+PASS: all 120 came back DUPLICATE and the server still holds 120
+```
+
+`scripts/api-e2e.ps1` runs a real Dart client over real HTTP against
+`Keel.Api` against the real database. It exists because **a fake cannot prove
+a protocol** — and running it proved that in the most direct way possible.
+
+`operation_receipt.status` declares four values, and the server never emitted
+`DUPLICATE`: on a replay it returned the stored receipt, which says
+`ACCEPTED`. The device's fake modelled the protocol correctly; the server did
+not. Nothing was broken — de-duplication worked, and the server still held
+120 receipts after 240 submissions — but the two disagreed about what the
+protocol *says*, and a status declared in a check constraint and never
+emitted is a lie in the schema. Migration 0027 corrects the server, and the
+stored row is deliberately left alone: it says what happened to the
+*operation*, while the response says what happened to this *submission*.
+
+The API layer is deliberately thin. Every rule — idempotency, device checks,
+clock skew, dependency parking — lives in `keel.ingest_operation()` and is
+covered by the SQL suite. Logic duplicated in the API would be logic that
+could disagree with the database.
+
+Two things it does own:
+
+- **Every request runs inside a transaction**, and the connection is not
+  handed back until `keel.current_tenant_id()` has returned. `SET LOCAL` has
+  no effect outside a transaction, and without that assertion RLS would match
+  nothing and every request would return an empty result that looks like a
+  correct answer. That exact bug shipped an empty Inspection Export that
+  passed its own signature check; here it would happen on every call.
+- **The tenant is derived from the device token, never supplied.** A caller
+  who could name their own tenant would be constrained only by RLS, and RLS
+  is a second line of defence that must never be the first.
+
+**Still to wire:** SQLCipher-backed storage in place of the JSON-Lines file,
+and mutual TLS in front of the bearer token (the plan's production shape —
+it lives in the reverse proxy, not in this repo).
 
 ## Limit Replay
 

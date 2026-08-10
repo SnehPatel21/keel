@@ -50,6 +50,17 @@ class SyncBatchResult {
   int get settled => accepted + duplicate + rejected;
 }
 
+/// A failure that retrying cannot fix.
+///
+/// A revoked token, a device that has been retired, a client too old for the
+/// server. The engine puts the batch back — nothing was applied — and then
+/// RETHROWS, because the alternative is a device that retries forever while
+/// the operator watches a pending count that never moves and is told nothing.
+/// The link being down is a different thing and is handled differently.
+abstract class TerminalSyncException implements Exception {
+  String get message;
+}
+
 /// How a batch reaches the server. Deliberately abstract: the engine's logic
 /// is what has to be right, and it is testable without a network.
 abstract class SyncTransport {
@@ -101,6 +112,15 @@ class SyncEngine {
       List<Receipt> receipts;
       try {
         receipts = await transport.submit(batch);
+      } on TerminalSyncException {
+        // Retrying will not fix this. Put the batch back — nothing was
+        // applied — and let it out, so the operator is told rather than
+        // watching a pending count that never moves.
+        for (final op in batch) {
+          op.state = OpState.pending;
+          outbox.record(op);
+        }
+        rethrow;
       } on Object {
         // The batch did not arrive. Everything in it goes back to pending and
         // will be resent; the server has seen nothing, and even if it saw

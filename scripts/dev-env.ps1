@@ -45,13 +45,41 @@ $env:KEEL_PGDATA = $PgData
 # (that needs elevation), so it does not survive a shell session ending. Rather
 # than have every script fail with a confusing "connection refused", check and
 # start it here. pg_isready is a few milliseconds.
-if (Test-Path $PgBin) {
-    & "$PgBin\pg_isready.exe" -h localhost -p 5433 -q 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "PostgreSQL 18 is not running on 5433 - starting it..." -ForegroundColor Yellow
-        & "$PgBin\pg_ctl.exe" -D $PgData -l (Join-Path $PgData 'server.log') -w start | Out-Null
+function Test-KeelPostgres {
+    param([int]$Attempts = 5, [int]$DelayMs = 400)
+    # A single pg_isready is not evidence the server is down. It returns
+    # non-zero for a server that is merely starting, briefly out of
+    # connection slots, or mid-checkpoint -- and treating that as "down"
+    # sends the caller into the start path below, which is far worse than
+    # waiting two seconds. Retry before concluding anything.
+    for ($i = 0; $i -lt $Attempts; $i++) {
         & "$PgBin\pg_isready.exe" -h localhost -p 5433 -q 2>$null
-        if ($LASTEXITCODE -ne 0) {
+        if ($LASTEXITCODE -eq 0) { return $true }
+        if ($i -lt $Attempts - 1) { Start-Sleep -Milliseconds $DelayMs }
+    }
+    return $false
+}
+
+if (Test-Path $PgBin) {
+    if (-not (Test-KeelPostgres)) {
+        # Never start a second postmaster over a live data directory. pg_ctl
+        # will say "another server might be running; trying to start server
+        # anyway" and then block until its timeout -- which is how a stale
+        # readiness probe turns into a seven-minute stall, and how a genuinely
+        # concurrent start could corrupt the cluster.
+        & "$PgBin\pg_ctl.exe" -D $PgData status *> $null
+        $alreadyRunning = ($LASTEXITCODE -eq 0)
+
+        if ($alreadyRunning) {
+            throw ("A PostgreSQL server is running on $PgData but is not accepting " +
+                   "connections on 5433. Do NOT start another. Check $PgData\server.log, " +
+                   "then: & '$PgBin\pg_ctl.exe' -D '$PgData' restart")
+        }
+
+        Write-Host "PostgreSQL 18 is not running on 5433 - starting it..." -ForegroundColor Yellow
+        & "$PgBin\pg_ctl.exe" -D $PgData -l (Join-Path $PgData 'server.log') `
+                              -w -t 30 start | Out-Null
+        if (-not (Test-KeelPostgres -Attempts 10)) {
             throw "Could not start PostgreSQL 18. See $PgData\server.log"
         }
     }

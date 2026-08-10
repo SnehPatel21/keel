@@ -299,6 +299,49 @@ Append to this file as you go. Ten minutes a week.
 | **`SET LOCAL` has no effect outside a transaction.** The export ran without one, so `app.tenant_id` was never set, RLS matched nothing, and the command produced a silently EMPTY bundle **that still verified**. A silently incomplete Inspection Export is the worst failure this command can have. Fixed by wrapping the export in a transaction and then calling `keel.current_tenant_id()`, which raises when unset — converting a silent empty export into a loud failure. | Found by e2e step 2 reporting `entries: 0` while every other check passed. |
 | `log_entry_observed_not_future` rejected a fixture dated in the future — the constraint working correctly, caught while writing the test. | e2e step 1. |
 
+## 2026-08-10 — The sync API, and what only a real client could find
+
+**The gate: a real Dart client, over real HTTP, against the real API, against
+the real database — 120 operations captured offline, zero loss, zero
+duplicates.**
+
+### The defect it found, which is the whole argument for the suite existing
+
+| Finding | Detail |
+|---|---|
+| `keel.operation_receipt.status` declares `ACCEPTED / DUPLICATE / WAITING / REJECTED`, and `keel.ingest_operation()` **never emitted DUPLICATE**. On a replay it returned the stored receipt verbatim, which says ACCEPTED. | Fixed in migration 0027. |
+| Nothing was broken by it — de-duplication worked, and the server still held 120 receipts after 240 submissions. What was broken was the CONTRACT: the device's fake server modelled DUPLICATE because the protocol says so, and the real server did not. **The two disagreed, and only a run against the real thing could show it.** | That is what a fake hides, and it is the entire justification for `scripts/api-e2e.ps1` alongside the §C.8 matrix. |
+| The stored row is deliberately unchanged: it says what happened to the **operation**, the response says what happened to this **submission**. Both true, different questions. It also leaves the dependency check — which looks for ACCEPTED in stored rows — untouched. | 0027, and `db/tests/0008` Y2 now asserts both halves. |
+
+### Decisions
+
+| Decision | Reason |
+|---|---|
+| Every API request runs inside a transaction, and the connection is not returned until `keel.current_tenant_id()` has answered | `SET LOCAL` has no effect outside a transaction. Without the assertion, `app.tenant_id` is silently unset, RLS matches nothing, and every request returns an empty result that looks like a correct answer. That bug already shipped an empty Inspection Export that passed its own signature check (2026-08-09); here it would happen on every call. |
+| The tenant is derived from the device token, never supplied by the caller | A caller who could name their own tenant would be constrained only by RLS — a second line of defence that must never be the first. |
+| The token is stored as SHA-256 and never in the clear; there is no way to show it again | A database dump must not hand over every device's credentials, and a system that can show you a token again is a system that stored it. |
+| Bearer tokens are a second factor **behind** mutual TLS, not a substitute | The plan specifies mTLS with a pinned client certificate. That lives in the reverse proxy and the CA, not in this repo, and saying so is better than implying the bearer token is the whole story. |
+| `authenticate_device()` is the only lookup that runs outside a tenant context | Authentication necessarily precedes knowing the tenant. It is SECURITY DEFINER with a pinned search_path and returns exactly the four fields needed to establish a context. |
+| The audit trigger on `device_token` fires on issuance and revocation, **not** on a `last_used_at` touch | `keel.audit_capture()` refuses a write it cannot attribute — right everywhere else, and CIRCULAR here, because authentication runs before anyone knows who the actor is. The resolution is not to fabricate an actor: `last_used_at` is telemetry about a credential, not record content, and auditing it as a person's action would be a small lie told thousands of times a day. |
+| A device may only speak for itself; an envelope naming a different device is refused per-operation, not for the batch | One bad envelope must not discard 119 good ones. |
+| The API layer holds no protocol logic | Idempotency, device checks, clock skew and dependency parking all live in `keel.ingest_operation()` and are covered by the SQL suite. Logic duplicated in the API would be logic that could disagree with the database. |
+
+### Two bugs in my own tooling, found the same way
+
+| Bug | Consequence |
+|---|---|
+| **A Dart `main` returning an `int` does not set the process exit code.** The value is discarded and the process exits 0. | `api-e2e.ps1` read a refused sync as a success. Fixed by assigning `exitCode`. |
+| **`dev-env.ps1` treated a single failed `pg_isready` as "the server is down"** and then ran `pg_ctl start` against a live data directory, which blocks until timeout. | A stale readiness probe became a seven-minute stall. Now it retries before concluding anything, and refuses to start a second postmaster over a running one — that path could corrupt the cluster, not merely waste time. |
+
+### And a test that only passed on a clean database — the fourth time
+
+`db/tests/0014` P3 asserted `count(*) where num_value = 9.20`. The moment
+`api-e2e.ps1` began writing realistic readings into the same tenant, a second
+9.20 appeared and the test failed. Scoped to its own `source_tag_source_id`.
+Every other assertion in that file reads `machine_value_provenance`, which
+filters to machine sources and was therefore immune; this one read
+`parameter_value` directly. **A bare value is not a scope.**
+
 ## 2026-08-10 — Device outbox, sync engine and ledger (build-order item 9c)
 
 **The gate: the full §C.8 test matrix.** The plan states that matrix *is* the

@@ -14,6 +14,7 @@ export 'src/json_value.dart';
 // storage and the transport are both interfaces, so the behaviour that has to
 // be right -- what the device does when the network misbehaves -- is testable
 // without a device, a network or a broker.
+export 'src/http_transport.dart';
 export 'src/outbox.dart';
 export 'src/sync_engine.dart';
 export 'src/sync_ledger.dart';
