@@ -1,0 +1,281 @@
+@page "/setup/users/{id?}"
+@model Keel.Api.Pages.Setup.UserEditModel
+@{
+    var title = Model.IsNew ? "Add a person" : Model.PrintedName;
+    ViewData["Title"] = title + " — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Setup", "/setup"), ("People", "/setup/users"), (title, null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@title</h1>
+    @if (!Model.IsNew)
+    {
+      <p class="subtitle">
+        <span class="mono">@Model.Username</span>
+        @if (Model.Locked) { <span class="chip spec">locked out</span> }
+        @if (Model.Status != "ACTIVE") { <span class="chip muted">@Model.Status.ToLowerInvariant()</span> }
+      </p>
+    }
+  </div>
+</div>
+
+@if (Model.IsNew)
+{
+  <form method="post" asp-page-handler="Create">
+    <div class="panel">
+      <div class="row">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" required autofocus
+                 placeholder="n.operator" />
+          <p class="hint">
+            Permanent, and never reusable by anyone else — not even after this
+            person leaves. 21 CFR 11.100(a).
+          </p>
+        </div>
+        <div class="field">
+          <label for="printedName">Printed name</label>
+          <input id="printedName" name="printedName" type="text" required
+                 placeholder="Nadia Operator" />
+          <p class="hint">
+            What appears on every record and signature they make.
+          </p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="text" />
+        </div>
+        <div class="field">
+          <label for="employeeId">Employee number</label>
+          <input id="employeeId" name="employeeId" type="text" />
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="shrink"><button type="submit">Create</button></div>
+      <div class="shrink"><a class="btn ghost" href="/setup/users">Cancel</a></div>
+    </div>
+  </form>
+  return;
+}
+
+@* ------------------------------------------------------------------ status *@
+<div class="panel">
+  <p class="secttl">Can this person sign a record?</p>
+  @if (Model.CanSign)
+  {
+    <p style="margin:0"><span class="chip none">yes</span>
+      Everything 21 CFR Part 11 asks for is on file.</p>
+  }
+  else
+  {
+    <p style="margin:0 0 10px"><span class="chip alert">not yet</span>
+      A signature needs all three of these.</p>
+  }
+  <div class="grid four" style="margin-top:14px">
+    <div>
+      <p style="margin:0 0 4px">
+        <span class="chip @(Model.HasPassword ? "none" : "muted")">
+          @(Model.HasPassword ? "set" : "missing")</span>
+      </p>
+      <p class="hint" style="margin:0"><b>Password</b><br />
+        The second identification component of every signature — 11.200(a)(1).</p>
+    </div>
+    <div>
+      <p style="margin:0 0 4px">
+        <span class="chip @(Model.IdentityVerifiedAt is not null ? "none" : "muted")">
+          @(Model.IdentityVerifiedAt is not null ? "verified" : "missing")</span>
+      </p>
+      <p class="hint" style="margin:0"><b>Identity</b><br />
+        @if (Model.IdentityVerifiedAt is { } at)
+        {
+          <text>By @Model.IdentityVerifiedBy on @at.ToString("dd MMM yyyy").<br />
+          <span class="mono">@Model.IdentityEvidence</span></text>
+        }
+        else
+        {
+          <text>Somebody must record that they checked who this is — 11.100(b).</text>
+        }
+      </p>
+    </div>
+    <div>
+      <p style="margin:0 0 4px">
+        <span class="chip @(Model.PolicyAcceptedAt is not null ? "none" : "muted")">
+          @(Model.PolicyAcceptedAt is not null ? "accepted" : "missing")</span>
+      </p>
+      <p class="hint" style="margin:0"><b>E-signature policy</b><br />
+        @if (Model.PolicyAcceptedAt is { } pa)
+        {
+          <text>@Model.PolicyAcceptedVersion on @pa.ToString("dd MMM yyyy")</text>
+        }
+        else
+        {
+          <text>They must accept accountability for actions signed with their
+          name — 11.10(j).</text>
+        }
+      </p>
+    </div>
+  </div>
+</div>
+
+@* ------------------------------------------------------------------ details *@
+<div class="panel">
+  <p class="secttl">Details</p>
+  <form method="post" asp-page-handler="Details">
+    <input type="hidden" name="id" value="@Model.Id" />
+    <div class="row">
+      <div class="field">
+        <label for="printedName">Printed name</label>
+        <input id="printedName" name="printedName" type="text" value="@Model.PrintedName" required />
+        <p class="hint">
+          Changing it does not rewrite history: every record keeps the name it
+          was written with, so a 2027 record still prints 2027's name.
+        </p>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="text" value="@Model.Email" />
+      </div>
+      <div class="field">
+        <label for="employeeId">Employee number</label>
+        <input id="employeeId" name="employeeId" type="text" value="@Model.EmployeeId" />
+      </div>
+    </div>
+    <button type="submit">Save details</button>
+  </form>
+</div>
+
+@* -------------------------------------------------------------------- roles *@
+<div class="panel">
+  <p class="secttl">Roles</p>
+  <form method="post" asp-page-handler="Roles">
+    <input type="hidden" name="id" value="@Model.Id" />
+    @foreach (var r in Model.Roles)
+    {
+      <label class="check">
+        <input type="checkbox" name="role" value="@r.Id" @(r.Held ? "checked" : "") />
+        <span>
+          <b>@r.Name</b>
+          <span class="hint">
+            <span class="mono">@r.Code</span> · @r.Permissions permission@(r.Permissions == 1 ? "" : "s")
+          </span>
+        </span>
+      </label>
+    }
+    @if (Model.Roles.Count == 0)
+    {
+      <p class="empty">
+        No roles exist yet. <a href="/setup/roles/new">Create one first</a>.
+      </p>
+    }
+    else
+    {
+      <button type="submit">Save roles</button>
+      <p class="hint">
+        Permissions are granted to roles and roles to people, never straight to
+        a person — so "who can approve a record" is answerable from the role
+        list rather than a per-user audit. Removing a role revokes it rather
+        than erasing it, because what somebody could do last March is a
+        question auditors ask.
+      </p>
+    }
+  </form>
+</div>
+
+@* ----------------------------------------------------------------- password *@
+<div class="panel">
+  <p class="secttl">Password</p>
+  <form method="post" asp-page-handler="Password">
+    <input type="hidden" name="id" value="@Model.Id" />
+    <div class="row">
+      <div class="field" style="margin:0">
+        <label for="password">@(Model.HasPassword ? "New password" : "Set a password")</label>
+        <input id="password" name="password" type="text" minlength="12" required
+               autocomplete="off" placeholder="At least 12 characters" />
+      </div>
+      <div class="shrink" style="align-self:center;padding-top:12px">
+        <label class="check" style="margin:0">
+          <input type="checkbox" name="mustChange" checked />
+          <span><b>They must change it at first sign-in</b></span>
+        </label>
+      </div>
+      <div class="shrink"><button type="submit">Set password</button></div>
+    </div>
+    <p class="hint">
+      Shown as text on purpose — you have to read it out or write it down,
+      because Keel does not email it. It is stored only as a PBKDF2 hash, so
+      nobody can recover it later, including you.
+    </p>
+  </form>
+</div>
+
+@* ----------------------------------------------------------------- identity *@
+@if (Model.IdentityVerifiedAt is null)
+{
+  <div class="panel">
+    <p class="secttl">Verify their identity</p>
+    <form method="post" asp-page-handler="Verify">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label for="evidence">What did you check?</label>
+          <input id="evidence" name="evidence" type="text" required
+                 placeholder="Company ID card checked in person, 11 Aug 2026" />
+        </div>
+        <div class="shrink"><button type="submit">Record verification</button></div>
+      </div>
+      <p class="hint">
+        This is recorded against <strong>your</strong> name. 21 CFR 11.100(b)
+        requires the organisation to verify identity before assigning an
+        electronic signature, and a verification nobody signed for is not one.
+      </p>
+    </form>
+  </div>
+}
+
+@if (Model.PolicyAcceptedAt is null)
+{
+  <div class="panel">
+    <p class="secttl">E-signature policy</p>
+    <form method="post" asp-page-handler="Policy">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <p style="margin:0 0 12px">
+        Record that @Model.PrintedName has been given, and accepts, the policy
+        holding them accountable for anything signed with their electronic
+        signature — 21 CFR 11.10(j).
+      </p>
+      <button type="submit">Record acceptance of
+        @Keel.Api.Pages.Setup.UserEditModel.PolicyVersion</button>
+    </form>
+  </div>
+}
+
+@* --------------------------------------------------------------- deactivate *@
+@if (Model.Status != "DEACTIVATED")
+{
+  <div class="panel">
+    <p class="secttl">Deactivate</p>
+    <form method="post" asp-page-handler="Deactivate">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <div class="row">
+        <div class="field" style="margin:0">
+          <input name="reason" type="text" required
+                 placeholder="Why — e.g. left the company, 11 Aug 2026" />
+        </div>
+        <div class="shrink"><button class="ghost" type="submit">Deactivate</button></div>
+      </div>
+      <p class="hint">
+        They can no longer sign in, and any session they have open ends
+        immediately. Their records and signatures stay exactly as they are, and
+        <span class="mono">@Model.Username</span> stays reserved forever — it
+        can never be issued to anybody else.
+      </p>
+    </form>
+  </div>
+}

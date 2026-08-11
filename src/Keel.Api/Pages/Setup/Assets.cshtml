@@ -1,0 +1,74 @@
+@page "/setup/assets"
+@model Keel.Api.Pages.Setup.AssetsModel
+@{
+    ViewData["Title"] = "Equipment — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Equipment", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Equipment</h1>
+    <p class="subtitle">
+      One tree, from the site down to the units an operator walks past.
+    </p>
+  </div>
+  <div class="actions">
+    @if (Model.ShowInactive)
+    {
+      <a class="btn ghost" href="/setup/assets">Hide out of service</a>
+    }
+    else
+    {
+      <a class="btn ghost" href="/setup/assets?inactive=true">Show out of service</a>
+    }
+    <a class="btn" href="/setup/assets/new">Add equipment</a>
+  </div>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Code</th><th>Name</th><th>Role</th><th>Type</th>
+          <th class="tight">Criticality</th><th>Time zone</th><th></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var a in Model.Rows)
+    {
+      <tr class="@(a.Active ? "" : "gone")">
+        <td class="mono" style="padding-left:@(14 + (a.Depth - 1) * 20)px">
+          @if (a.Children > 0) { <span class="muted">▸</span> }
+          <a href="/setup/assets/@a.Id">@a.Code</a>
+        </td>
+        <td>@a.Name</td>
+        <td class="muted small">@a.Level.Replace('_', ' ').ToLowerInvariant()</td>
+        <td class="muted small">@a.Type</td>
+        <td>
+          @if (a.Criticality is not null)
+          {
+            <span class="chip @(a.Criticality == "A" ? "action" : "muted")">@a.Criticality</span>
+          }
+        </td>
+        <td class="mono muted small">@a.Tz</td>
+        <td class="tight">
+          @if (!a.Active) { <span class="chip muted">out of service</span> }
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="7" class="empty">
+        No equipment yet. <a href="/setup/assets/new">Add the site first</a>, then
+        the areas and units beneath it.
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<p class="hint">
+  Equipment is taken out of service, never deleted. Records point at it for as
+  long as they are kept, and reusing a code would quietly reattribute somebody
+  else's readings.
+</p>

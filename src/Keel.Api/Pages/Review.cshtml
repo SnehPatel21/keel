@@ -1,0 +1,50 @@
+@page
+@model ReviewModel
+@{
+    ViewData["Title"] = "Review — Keel";
+}
+
+<h1>Awaiting review</h1>
+<p class="subtitle">Oldest first — the one that has waited longest is the one that matters.</p>
+
+<div class="panel">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th class="tight">Waiting</th><th>Asset</th><th>Template</th>
+          <th class="tight">Observed</th><th>Entered by</th>
+          <th class="tight">Breaches</th><th class="tight">Signatures</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var e in Model.Rows)
+    {
+      <tr>
+        <td class="num @(e.AgeHours >= 24 ? "" : "muted")">
+          @if (e.AgeHours >= 24)
+          {
+            <span class="chip alert">@(e.AgeHours / 24) d</span>
+          }
+          else
+          {
+            <text>@(e.AgeHours) h</text>
+          }
+        </td>
+        <td class="mono">@e.Asset</td>
+        <td><a href="/entry/@e.Id">@e.Template</a></td>
+        <td class="tight mono muted">@e.ObservedAt.ToString("dd MMM HH:mm")</td>
+        <td>@e.EnteredBy</td>
+        <td class="num">
+          @if (e.Breaches > 0) { <span class="chip action">@e.Breaches</span> } else { <span class="muted">—</span> }
+        </td>
+        <td class="num muted">@e.Signatures</td>
+        <td><span class="chip muted">@e.Status</span></td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="8" class="empty">Nothing waiting. Every entry has been reviewed.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>

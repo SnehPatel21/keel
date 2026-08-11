@@ -1,0 +1,115 @@
+@model Keel.Api.Console.FieldSpec
+@*
+    One input on a round form.
+
+    Used by both the capture screen and the correction screen, so a parameter
+    type cannot render on one and be missing from the other.
+
+    Booleans and short pick lists are drawn as side-by-side choices rather
+    than a dropdown. On a tablet held in a gloved hand, a menu is three
+    interactions and a row of buttons is one — and pass/fail read together is
+    clearer than pass/fail read one at a time.
+*@
+<div class="field">
+  <label for="@Model.InputName">
+    @Model.Name
+    @if (Model.Uom is not null) { <span class="muted">(@Model.Uom)</span> }
+    @if (!Model.Required) { <span class="chip muted">optional</span> }
+    else { <span class="req">required</span> }
+  </label>
+
+  @if (Model.HelpText is not null)
+  {
+    <p class="hint" style="margin:0 0 8px">@Model.HelpText</p>
+  }
+
+  @switch (Model.DataType)
+  {
+    case "NUMERIC":
+    case "COUNTER":
+      <input id="@Model.InputName" name="@Model.InputName" type="number" step="any"
+             inputmode="decimal" value="@Model.Current"
+             data-alert-lo="@Model.AlertLo" data-alert-hi="@Model.AlertHi"
+             data-action-lo="@Model.ActionLo" data-action-hi="@Model.ActionHi"
+             data-lsl="@Model.Lsl" data-usl="@Model.Usl"
+             class="limit-checked" />
+      <p class="limitnote"></p>
+      break;
+
+    case "BOOLEAN":
+      <div class="choices">
+        <input type="radio" id="@(Model.InputName)_y" name="@Model.InputName" value="true"
+               checked="@(Model.Current == "True" || Model.Current == "true")" />
+        <label for="@(Model.InputName)_y">Yes</label>
+        <input type="radio" id="@(Model.InputName)_n" name="@Model.InputName" value="false"
+               checked="@(Model.Current == "False" || Model.Current == "false")" />
+        <label for="@(Model.InputName)_n">No</label>
+      </div>
+      break;
+
+    case "SINGLE_SELECT" when Model.Options.Count > 0 && Model.Options.Count <= 4:
+      <div class="choices">
+        @foreach (var o in Model.Options)
+        {
+          <input type="radio" id="@(Model.InputName)_@o.Key" name="@Model.InputName"
+                 value="@o.Key" checked="@(Model.Current == o.Key)" />
+          <label for="@(Model.InputName)_@o.Key">@o.Label</label>
+        }
+      </div>
+      break;
+
+    case "SINGLE_SELECT":
+      <select id="@Model.InputName" name="@Model.InputName">
+        <option value="">Choose…</option>
+        @foreach (var o in Model.Options)
+        {
+          <option value="@o.Key" selected="@(Model.Current == o.Key)">@o.Label</option>
+        }
+      </select>
+      break;
+
+    case "LONGTEXT":
+      <textarea id="@Model.InputName" name="@Model.InputName">@Model.Current</textarea>
+      break;
+
+    case "DATE":
+      <input id="@Model.InputName" name="@Model.InputName" type="date" value="@Model.Current" />
+      break;
+
+    case "TIME":
+      <input id="@Model.InputName" name="@Model.InputName" type="time" value="@Model.Current" />
+      break;
+
+    case "DATETIME":
+      <input id="@Model.InputName" name="@Model.InputName" type="datetime-local" value="@Model.Current" />
+      break;
+
+    default:
+      <input id="@Model.InputName" name="@Model.InputName" type="text" value="@Model.Current" />
+      break;
+  }
+
+  @if (Model.LimitSummary.Count > 0)
+  {
+    <p class="hint mono">@string.Join("  ·  ", Model.LimitSummary)</p>
+  }
+
+  @*
+      ALCOA "Complete": a required reading left blank must say why, or the
+      record silently claims a round was done that was not.
+
+      Folded away rather than shown on every field. Eleven always-visible
+      "why not" boxes make the form look like it expects to be failed, and the
+      operator who genuinely cannot take a reading is the exception, not the
+      rule. <details> keeps it one click away with no script — and it opens
+      itself when there is already a reason to show.
+  *@
+  @if (Model.Required)
+  {
+    <details class="cantrecord" open="@(!string.IsNullOrEmpty(Model.CurrentNotRecorded))">
+      <summary>I could not take this reading</summary>
+      <input name="@Model.ReasonName" type="text" value="@Model.CurrentNotRecorded"
+             placeholder="Say why — e.g. instrument faulty, valve inaccessible" />
+    </details>
+  }
+</div>

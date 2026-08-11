@@ -1,0 +1,178 @@
+@page "/safety/deviations"
+@model Keel.Api.Pages.Safety.DeviationsModel
+@{
+    ViewData["Title"] = "Deviations — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Process safety", "/safety"), ("Deviations", null),
+    };
+
+    string ClassChip(string c) => c switch
+    {
+        "CRITICAL" => "spec", "MAJOR" => "action", "MINOR" => "alert", _ => "muted",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Deviations</h1>
+    <p class="subtitle">
+      Excursions and abnormal conditions, from raised to closed.
+    </p>
+  </div>
+  <div class="actions">
+    @if (Model.ShowClosed)
+    {
+      <a class="btn ghost" href="/safety/deviations">Open only</a>
+    }
+    else
+    {
+      <a class="btn ghost" href="/safety/deviations?closed=true">Include closed</a>
+    }
+  </div>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>What happened</th><th class="tight">Class</th><th>Equipment</th>
+          <th class="tight">Raised</th><th>Investigation</th><th class="tight"></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var d in Model.Rows)
+    {
+      <tr>
+        <td>
+          <strong>@d.Title</strong>
+          <br /><span class="muted small">@d.Description</span>
+          <br /><span class="chip muted">@d.Category.ToLowerInvariant()</span>
+          <span class="chip @(d.Status == "CLOSED" ? "none" : "muted")">@d.Status.ToLowerInvariant()</span>
+        </td>
+        <td class="tight"><span class="chip @ClassChip(d.Classification)">@d.Classification.ToLowerInvariant()</span></td>
+        <td class="mono">@d.AssetCode</td>
+        <td class="tight small">
+          <span class="mono">@d.OccurredFrom.ToString("dd MMM HH:mm")</span>
+          <br /><span class="muted">@d.RaisedBy</span>
+        </td>
+        <td class="small">
+          @if (d.RootCause is not null)
+          {
+            <strong>Cause:</strong> @d.RootCause
+            <br /><strong>Action:</strong> @d.Corrective
+            @if (d.CapaRef is not null) { <br /><span class="mono muted">CAPA @d.CapaRef</span> }
+          }
+          else
+          {
+            <span class="muted">not investigated yet</span>
+          }
+        </td>
+        <td class="tight">
+          @if (d.Status is not ("CLOSED" or "CANCELLED"))
+          {
+            <details class="rowform">
+              <summary>Act</summary>
+              <div class="rowformbody">
+                @if (Model.Can("deviation.investigate"))
+                {
+                  <form method="post" asp-page-handler="Investigate" style="margin-bottom:16px">
+                    <input type="hidden" name="id" value="@d.Id" />
+                    <label>Root cause</label>
+                    <input name="rootCause" type="text" value="@d.RootCause" required />
+                    <label style="margin-top:8px">How was it determined?</label>
+                    <input name="method" type="text" placeholder="5-WHY, fishbone, FTA…" />
+                    <label style="margin-top:8px">Corrective action</label>
+                    <input name="corrective" type="text" value="@d.Corrective" required />
+                    <label style="margin-top:8px">Preventive action</label>
+                    <input name="preventive" type="text" />
+                    <label style="margin-top:8px">CAPA reference</label>
+                    <input name="capa" type="text" value="@d.CapaRef" />
+                    <button class="ghost" type="submit" style="margin-top:8px">Save investigation</button>
+                  </form>
+                }
+                @if (Model.Can("deviation.close") && d.RootCause is not null)
+                {
+                  <form method="post" asp-page-handler="Close">
+                    <input type="hidden" name="id" value="@d.Id" />
+                    <label>Close — your password</label>
+                    <input name="password" type="password" autocomplete="current-password" />
+                    <button type="submit" style="margin-top:8px">Verify and close</button>
+                    <p class="hint">
+                      You cannot close one you investigated yourself.
+                    </p>
+                  </form>
+                }
+              </div>
+            </details>
+          }
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="6" class="empty">
+        @(Model.ShowClosed ? "No deviations recorded." : "Nothing open. Good.")
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+@if (Model.Can("deviation.raise"))
+{
+  <div class="panel">
+    <p class="secttl">Raise a deviation</p>
+    <form method="post" asp-page-handler="Raise">
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label for="title">What happened</label>
+          <input id="title" name="title" type="text" required
+                 placeholder="Drum level fell below the low-low setpoint" />
+        </div>
+        <div class="field" style="margin:0;max-width:200px">
+          <label for="classification">How serious</label>
+          <select id="classification" name="classification">
+            <option value="MINOR">Minor</option>
+            <option value="MAJOR" selected>Major</option>
+            <option value="CRITICAL">Critical</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0;max-width:220px">
+          <label for="category">Kind</label>
+          <select id="category" name="category">
+            @foreach (var (code, label) in Keel.Api.Pages.Safety.DeviationsModel.Categories)
+            {
+              <option value="@code">@label</option>
+            }
+          </select>
+        </div>
+        <div class="field" style="margin:0;max-width:240px">
+          <label for="asset">Equipment</label>
+          <select id="asset" name="asset">
+            <option value="">Not equipment-specific</option>
+            @foreach (var a in Model.Assets)
+            {
+              <option value="@a.Id">@a.Code — @a.Name</option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:16px">
+        <label for="description">Describe it</label>
+        <textarea id="description" name="description" required style="min-height:70px"></textarea>
+      </div>
+      <div class="field">
+        <label for="immediate">What was done immediately?</label>
+        <textarea id="immediate" name="immediate" required style="min-height:60px"
+                  placeholder="What you did at the time to make it safe."></textarea>
+        <p class="hint">
+          Recorded separately from the corrective action, because the thing you
+          did at 03:00 and the thing you decide to change afterwards are
+          different facts and an investigator wants both.
+        </p>
+      </div>
+      <button type="submit">Raise it</button>
+    </form>
+  </div>
+}

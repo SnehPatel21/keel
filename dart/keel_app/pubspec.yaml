@@ -20,6 +20,17 @@ dependencies:
   sqlite3: ^2.9.4
   sqlite3_flutter_libs: ^0.5.42
 
+  # Where the outbox file lives. On Android the process working directory is
+  # "/" and is not writable, so the relative path this used to default to
+  # failed at startup with an unhelpful "unable to open database file".
+  #
+  # The tempting zero-dependency answer is Directory.systemTemp, which on
+  # Android resolves to the app's CACHE directory — and the OS is entitled to
+  # delete that whenever it wants space. An outbox holding operations an
+  # operator has recorded and not yet synced is the last thing that may live
+  # somewhere evictable. So: a dependency, and it is flutter.dev's own.
+  path_provider: ^2.1.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

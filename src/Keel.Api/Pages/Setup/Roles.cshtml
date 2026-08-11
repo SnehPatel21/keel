@@ -1,0 +1,48 @@
+@page "/setup/roles"
+@model Keel.Api.Pages.Setup.RolesModel
+@{
+    ViewData["Title"] = "Roles — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Roles", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Roles</h1>
+    <p class="subtitle">What a job is allowed to do. People are given roles; roles carry permissions.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/setup/roles/new">Add a role</a>
+  </div>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Code</th><th class="num tight">Permissions</th>
+          <th class="num tight">People</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var r in Model.Rows)
+    {
+      <tr>
+        <td><a href="/setup/roles/@r.Id">@r.Name</a></td>
+        <td class="mono muted">@r.Code</td>
+        <td class="num">@r.Permissions</td>
+        <td class="num">@r.Holders</td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="4" class="empty">No roles yet.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<p class="hint">
+  This list is your account and role matrix — the document IEC 62443-4-1 asks a
+  vendor to ship, generated from the thing it describes rather than kept beside
+  it and left to drift.
+</p>

@@ -22,7 +22,11 @@ import 'sync_ledger_screen.dart';
 ///     --dart-define=KEEL_SERVER=http://127.0.0.1:5199
 ///     --dart-define=KEEL_TOKEN=...
 ///     --dart-define=KEEL_DEVICE_ID=...
-void main() {
+Future<void> main() async {
+  // Opening the store needs a platform directory, which needs the bindings up
+  // before any plugin is called.
+  WidgetsFlutterBinding.ensureInitialized();
+
   const server = String.fromEnvironment('KEEL_SERVER');
   const token = String.fromEnvironment('KEEL_TOKEN');
   const deviceId = String.fromEnvironment('KEEL_DEVICE_ID');
@@ -41,7 +45,7 @@ void main() {
     unit: const String.fromEnvironment('KEEL_UNIT', defaultValue: ''),
   );
 
-  runApp(KeelApp(config: config, store: openOutboxStore()));
+  runApp(KeelApp(config: config, store: await openOutboxStore()));
 }
 
 class AppConfig {

@@ -1,0 +1,139 @@
+@page "/setup/assets/{id?}"
+@model Keel.Api.Pages.Setup.AssetEditModel
+@{
+    var title = Model.IsNew ? "Add equipment" : Model.Code;
+    ViewData["Title"] = title + " — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Setup", "/setup"), ("Equipment", "/setup/assets"), (title, null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@title</h1>
+    @if (!Model.IsNew)
+    {
+      <p class="subtitle mono">@Model.Path</p>
+    }
+    else
+    {
+      <p class="subtitle">
+        Start with the site, then the areas under it, then the units.
+      </p>
+    }
+  </div>
+</div>
+
+<form method="post">
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label for="code">Code</label>
+        @if (Model.IsNew)
+        {
+          <input id="code" name="code" type="text" value="@Model.Code" required
+                 placeholder="BLR-01" autofocus />
+          <p class="hint">
+            Short, and permanent. It appears on every record, every export and
+            in the config repository, so it cannot be changed afterwards.
+          </p>
+        }
+        else
+        {
+          <input id="code" type="text" value="@Model.Code" disabled />
+          <input type="hidden" name="code" value="@Model.Code" />
+          <p class="hint">The code is the stable identity and does not change.</p>
+        }
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="@Model.Name" required
+               placeholder="Boiler 1" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="level">Role in the hierarchy</label>
+        <select id="level" name="level">
+          @foreach (var (code, label) in Keel.Api.Pages.Setup.AssetEditModel.Levels)
+          {
+            <option value="@code" selected="@(Model.Level == code)">@label</option>
+          }
+        </select>
+        <p class="hint">Levels may be skipped — ISA-88 permits it.</p>
+      </div>
+      <div class="field">
+        <label for="parent">Sits under</label>
+        <select id="parent" name="parent">
+          <option value="">Nothing — this is the top</option>
+          @foreach (var p in Model.Parents)
+          {
+            <option value="@p.Id" selected="@(Model.ParentId == p.Id)">
+              @* The path already carries the hierarchy, so the dropdown does
+                 not need faked indentation to convey it. *@
+              @p.Path.Replace(".", " / ") — @p.Name
+            </option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="type">Type</label>
+        <input id="type" name="type" type="text" value="@Model.Type"
+               placeholder="BOILER, PUMP, TANK…" />
+        <p class="hint">
+          Your own vocabulary, not ours. It is what a round filters on when it
+          says "every boiler in this area".
+        </p>
+      </div>
+      <div class="field">
+        <label for="criticality">Criticality</label>
+        <select id="criticality" name="criticality">
+          <option value="">Not set</option>
+          <option value="A" selected="@(Model.Criticality == "A")">A — highest</option>
+          <option value="B" selected="@(Model.Criticality == "B")">B</option>
+          <option value="C" selected="@(Model.Criticality == "C")">C</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="tz">Time zone</label>
+        <input id="tz" name="tz" type="text" value="@Model.Tz"
+               placeholder="Asia/Kolkata" />
+        <p class="hint">
+          IANA name, not an offset. Inherited from the nearest parent that has
+          one, so usually only the site needs it.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="shrink"><button type="submit">@(Model.IsNew ? "Add it" : "Save changes")</button></div>
+    <div class="shrink"><a class="btn ghost" href="/setup/assets">Cancel</a></div>
+  </div>
+</form>
+
+@if (!Model.IsNew && Model.Active)
+{
+  <div class="panel" style="margin-top:26px">
+    <p class="eyebrow">Take out of service</p>
+    <form method="post" asp-page-handler="Deactivate" asp-page="/Setup/Assets">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <div class="row">
+        <div>
+          <input name="reason" type="text" required
+                 placeholder="Why — e.g. decommissioned, replaced by BLR-03" />
+        </div>
+        <div class="shrink"><button class="ghost" type="submit">Take out of service</button></div>
+      </div>
+      <p class="hint">
+        It stops appearing on new rounds. Its records are untouched and stay
+        readable, which is why equipment is never deleted.
+      </p>
+    </form>
+  </div>
+}

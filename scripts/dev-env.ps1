@@ -70,17 +70,39 @@ if (Test-Path $PgBin) {
         & "$PgBin\pg_ctl.exe" -D $PgData status *> $null
         $alreadyRunning = ($LASTEXITCODE -eq 0)
 
-        if ($alreadyRunning) {
+        # Third opinion, and the only one that is not a proxy: open an actual
+        # connection. Both checks above have now been seen to say "down" for a
+        # server that was serving queries at that moment -- pg_isready under
+        # load, and pg_ctl status for reasons that were never pinned down. A
+        # connection either works or it does not, so when it works the answer
+        # is settled regardless of what the other two claimed.
+        if (-not $alreadyRunning) {
+            $env:PGPASSWORD = 'postgres'
+            & "$PgBin\psql.exe" -h localhost -p 5433 -U postgres -d postgres `
+                                -X -q -t -A -c 'select 1' *> $null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "PostgreSQL is up (the readiness probes disagreed; a connection settled it)." `
+                           -ForegroundColor DarkGray
+                $alreadyRunning = $true
+                $script:PgConfirmedUp = $true
+            }
+        }
+
+        if ($script:PgConfirmedUp) {
+            # Nothing to do. Carry on.
+        }
+        elseif ($alreadyRunning) {
             throw ("A PostgreSQL server is running on $PgData but is not accepting " +
                    "connections on 5433. Do NOT start another. Check $PgData\server.log, " +
                    "then: & '$PgBin\pg_ctl.exe' -D '$PgData' restart")
         }
-
-        Write-Host "PostgreSQL 18 is not running on 5433 - starting it..." -ForegroundColor Yellow
-        & "$PgBin\pg_ctl.exe" -D $PgData -l (Join-Path $PgData 'server.log') `
-                              -w -t 30 start | Out-Null
-        if (-not (Test-KeelPostgres -Attempts 10)) {
-            throw "Could not start PostgreSQL 18. See $PgData\server.log"
+        else {
+            Write-Host "PostgreSQL 18 is not running on 5433 - starting it..." -ForegroundColor Yellow
+            & "$PgBin\pg_ctl.exe" -D $PgData -l (Join-Path $PgData 'server.log') `
+                                  -w -t 30 start | Out-Null
+            if (-not (Test-KeelPostgres -Attempts 10)) {
+                throw "Could not start PostgreSQL 18. See $PgData\server.log"
+            }
         }
     }
 }

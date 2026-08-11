@@ -1,12 +1,37 @@
 import 'dart:io';
 
 import 'package:keel_core/keel_core.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'sqlite_outbox_store.dart';
 
+/// Where the outbox file goes when nobody says.
+///
+/// Not the working directory, which is what this used to default to. On
+/// Android that is "/", and the failure is an "unable to open database file"
+/// at startup that says nothing about why.
+///
+/// Not the cache directory either — that is what Directory.systemTemp
+/// resolves to on Android, and the OS may delete it under storage pressure.
+/// An outbox holds work an operator has done and not yet synced; it has to
+/// outlive a low-storage event.
+///
+/// getApplicationSupportDirectory is app-private and survives everything
+/// short of uninstall. On desktop it lands under the user's
+/// application-support path, which is also an improvement: a dev run no
+/// longer scatters keel-outbox.db across whatever directory the command
+/// happened to be run from.
+Future<String> defaultOutboxDirectory() async {
+  final override = Platform.environment['KEEL_OUTBOX_DIR'];
+  if (override != null && override.isNotEmpty) return override;
+  final dir = await getApplicationSupportDirectory();
+  await dir.create(recursive: true);
+  return dir.path;
+}
+
 /// The real store: SQLite on disk, and on a device SQLCipher.
-OutboxStore openOutboxStore({String? directory}) {
-  final dir = directory ?? Platform.environment['KEEL_OUTBOX_DIR'] ?? '.';
+Future<OutboxStore> openOutboxStore({String? directory}) async {
+  final dir = directory ?? await defaultOutboxDirectory();
   return SqliteOutboxStore.open('$dir/keel-outbox.db');
 }
 

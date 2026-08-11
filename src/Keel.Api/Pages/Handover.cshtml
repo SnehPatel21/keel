@@ -1,0 +1,341 @@
+@page "/handover/{id:guid}"
+@model Keel.Api.Pages.HandoverModel
+@{
+    ViewData["Title"] = $"Handover {Model.Scope} — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Operations", null), ("Shift handover", "/handovers"),
+        ($"{Model.FromShift} → {Model.ToShift}", null),
+    };
+
+    string PriorityChip(string p) => p switch
+    {
+        "CRITICAL" => "spec", "HIGH" => "action", "LOW" => "muted", _ => "",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@Model.Scope · @Model.FromShift → @Model.ToShift</h1>
+    <p class="subtitle">
+      @Model.FromStart.ToString("dd MMM yyyy HH:mm") →
+      @Model.ToStart.ToString("HH:mm") UTC ·
+      <span class="chip @(Model.Status == "ACCEPTED" ? "none" : "muted")">
+        @Model.Status.Replace('_', ' ').ToLowerInvariant()</span>
+      @if (Model.RiskLevel == "ELEVATED") { <span class="chip action">elevated risk</span> }
+      @if (Model.PrepMinutes is { } m) { <span class="muted small">prepared over @m min</span> }
+    </p>
+  </div>
+  @if (!Model.Locked)
+  {
+    <div class="actions">
+      <form method="post" asp-page-handler="Compose">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <button class="ghost" type="submit">Refresh from the plant</button>
+      </form>
+    </div>
+  }
+</div>
+
+@* ------------------------------------------------------------ blockers *@
+@if (Model.Blockers.Count > 0)
+{
+  <div class="panel" style="border-color:var(--spec)">
+    <p class="secttl" style="color:var(--spec)">
+      This shift cannot be handed over yet
+    </p>
+    <div class="tablewrap">
+    <table>
+      <tbody>
+      @foreach (var b in Model.Blockers)
+      {
+        <tr>
+          <td class="tight"><span class="chip spec">@b.Category.Replace('_',' ').ToLowerInvariant()</span></td>
+          <td><strong>@b.Title</strong></td>
+          <td>@b.Reason</td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+    <p class="hint">
+      These are configured per shift pattern as blocking exceptions. They are
+      not warnings — the outgoing signature is refused until each is
+      dispositioned, or deferred with a supervisor's countersignature. An
+      overdue proof test on a safety function is the case this exists for.
+    </p>
+  </div>
+}
+
+@* ------------------------------------------------------------ signatures *@
+@if (Model.Signatures.Count > 0)
+{
+  <div class="panel">
+    <p class="secttl">Signatures</p>
+    <div class="siggrid">
+    @foreach (var g in Model.Signatures)
+    {
+      <div class="sigblock">
+        <p class="meaning">@g.Meaning</p>
+        <p class="signer">@g.By</p>
+        <p class="mono small">@g.At.ToString("yyyy-MM-dd HH:mm:ss") UTC</p>
+        <p class="mono muted small">@g.Tz</p>
+      </div>
+    }
+    </div>
+  </div>
+}
+
+@* ------------------------------------------------------------ narrative *@
+<div class="panel">
+  <p class="secttl">What the incoming shift needs to know</p>
+  @if (Model.Locked)
+  {
+    <p style="margin:0;white-space:pre-wrap">@(Model.Narrative ?? "—")</p>
+    <p class="hint">
+      Method: @Model.Method.Replace('_', ' ').ToLowerInvariant()
+    </p>
+  }
+  else
+  {
+    <form method="post" asp-page-handler="Narrative">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <div class="field">
+        <textarea name="narrative" style="min-height:130px"
+                  placeholder="Judgement, not facts — the facts are below. What worried you, what you would watch, what you would have done next.">@Model.Narrative</textarea>
+        <p class="hint">
+          HSE's guidance is that the written log carries the detail while the
+          verbal briefing carries the judgement. This box is for the judgement;
+          everything below is composed from the plant.
+        </p>
+      </div>
+      <div class="row">
+        <div class="field" style="margin:0;max-width:280px">
+          <label for="method">How was it exchanged?</label>
+          <select id="method" name="method">
+            <option value="FACE_TO_FACE" selected="@(Model.Method == "FACE_TO_FACE")">Face to face</option>
+            <option value="TELEPHONE" selected="@(Model.Method == "TELEPHONE")">By telephone</option>
+            <option value="REMOTE" selected="@(Model.Method == "REMOTE")">Remotely</option>
+            <option value="WRITTEN_ONLY" selected="@(Model.Method == "WRITTEN_ONLY")">Written only</option>
+          </select>
+        </div>
+        <div class="shrink" style="padding-bottom:2px"><button type="submit">Save</button></div>
+      </div>
+      <p class="hint">
+        Remote and written-only handovers are a known higher-risk category, so
+        the method is recorded and reportable rather than assumed.
+      </p>
+    </form>
+  }
+</div>
+
+@* ---------------------------------------------------------------- items *@
+@foreach (var group in Model.ByCategory)
+{
+  <div class="panel flush">
+    <div class="panelhead">
+      <p class="eyebrow">@Keel.Api.Pages.HandoverModel.CategoryName(group.Key)</p>
+    </div>
+    <div class="tablewrap">
+    <table>
+      <tbody>
+      @foreach (var i in group)
+      {
+        <tr class="@(i.NaReason is not null ? "gone" : "")">
+          <td>
+            <strong>@i.Title</strong>
+            @if (i.Priority != "NORMAL") { <span class="chip @PriorityChip(i.Priority)">@i.Priority.ToLowerInvariant()</span> }
+            @if (i.Source == "CARRIED")
+            {
+              <span class="chip @(i.AgeShifts >= 6 ? "spec" : i.AgeShifts >= 3 ? "alert" : "muted")">
+                carried @i.AgeShifts shift@(i.AgeShifts == 1 ? "" : "s")</span>
+            }
+            @if (i.Source == "AUTO") { <span class="chip muted">from the plant</span> }
+            @if (i.Detail is not null) { <br /><span class="muted small">@i.Detail</span> }
+            @if (i.NaReason is not null)
+            {
+              <br /><span class="muted small">Not applicable: @i.NaReason</span>
+            }
+            @if (i.AcknowledgedAt is { } at)
+            {
+              <br /><span class="small" style="color:var(--none)">
+                Acknowledged by @i.AcknowledgedBy, @at.ToString("dd MMM HH:mm") UTC
+                @if (i.AckNote is not null) { <text> — @i.AckNote</text> }
+              </span>
+            }
+          </td>
+          <td class="tight" style="width:1%">
+            @if (i.RefId is { } rid && i.RefType == "log_entry")
+            {
+              <a class="btn ghost small" href="/entry/@rid">Open</a>
+            }
+          </td>
+          <td class="tight" style="width:1%">
+            @if (Model.Status == "HANDED_OVER" && i.RequiresAck &&
+                 i.AcknowledgedAt is null && i.NaReason is null)
+            {
+              <details class="rowform">
+                <summary>Acknowledge</summary>
+                <div class="rowformbody">
+                  <form method="post" asp-page-handler="Ack">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <input type="hidden" name="itemId" value="@i.Id" />
+                    <label>Anything to note?</label>
+                    <input name="ackNote" type="text" placeholder="Optional" />
+                    <button type="submit" style="margin-top:8px">I have read this</button>
+                  </form>
+                </div>
+              </details>
+            }
+            else if (!Model.Locked && i.NaReason is null)
+            {
+              <details class="rowform">
+                <summary>Not applicable</summary>
+                <div class="rowformbody">
+                  <form method="post" asp-page-handler="NotApplicable">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <input type="hidden" name="itemId" value="@i.Id" />
+                    <label>Why does it not apply?</label>
+                    <input name="naReason" type="text" required />
+                    <button class="ghost" type="submit" style="margin-top:8px">Mark not applicable</button>
+                  </form>
+                </div>
+              </details>
+            }
+          </td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+  </div>
+}
+
+@if (Model.Items.Count == 0)
+{
+  <div class="panel">
+    <p class="empty">
+      Nothing composed yet. Press <em>Refresh from the plant</em> to pull open
+      overrides, deviations, incomplete rounds and out-of-limit readings for
+      this shift.
+    </p>
+  </div>
+}
+
+@* ------------------------------------------------------------ add an item *@
+@if (!Model.Locked)
+{
+  <div class="panel">
+    <p class="secttl">Add something the plant does not know about</p>
+    <form method="post" asp-page-handler="Add">
+      <input type="hidden" name="id" value="@Model.Id" />
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label for="title">What</label>
+          <input id="title" name="title" type="text" required
+                 placeholder="Contractor working on the east walkway until 18:00" />
+        </div>
+        <div class="field" style="margin:0;max-width:220px">
+          <label for="category">Kind</label>
+          <select id="category" name="category">
+            <option value="PLANT_STATUS">Plant status</option>
+            <option value="OPEN_TASK">Incomplete task</option>
+            <option value="PLANNED_ACTIVITY">Planned activity</option>
+            <option value="STAFFING">Staffing</option>
+            <option value="INSTRUCTION">Standing order</option>
+            <option value="MATERIAL">Materials</option>
+            <option value="INCIDENT">Incident</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0;max-width:160px">
+          <label for="priority">Priority</label>
+          <select id="priority" name="priority">
+            <option value="NORMAL">Normal</option>
+            <option value="HIGH">High</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="LOW">Low</option>
+          </select>
+        </div>
+        <div class="shrink" style="padding-bottom:2px"><button type="submit">Add</button></div>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <input name="detail" type="text" placeholder="More detail, if it needs it" />
+      </div>
+    </form>
+  </div>
+}
+
+@* ---------------------------------------------------------------- signing *@
+@if (Model.Status is "DRAFT" or "READY")
+{
+  <div class="panel">
+    <p class="secttl">Hand over</p>
+    @if (Model.Blockers.Count > 0)
+    {
+      <p style="margin:0">
+        Blocked by @Model.Blockers.Count exception@(Model.Blockers.Count == 1 ? "" : "s") above.
+      </p>
+    }
+    else
+    {
+      <form method="post" asp-page-handler="HandOver">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="row">
+          <div class="field" style="margin:0;max-width:280px">
+            <label for="password">Your password</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" />
+          </div>
+          <div class="shrink" style="padding-bottom:2px">
+            <button type="submit">Sign — Responsibility Transferred</button>
+          </div>
+        </div>
+        <p class="hint">
+          Signing locks the record. The incoming shift then works through every
+          item and signs to accept — a one-sided log entry is not a handover.
+        </p>
+      </form>
+    }
+  </div>
+}
+else if (Model.Status == "HANDED_OVER")
+{
+  <div class="panel">
+    <p class="secttl">Accept the handover</p>
+    @if (Model.Unacknowledged > 0)
+    {
+      <p style="margin:0">
+        <strong>@Model.Unacknowledged item@(Model.Unacknowledged == 1 ? "" : "s")</strong>
+        still to acknowledge. Work through them above; you cannot accept until
+        each one has been read.
+      </p>
+      <p class="hint">
+        Per-item acknowledgement rather than one blanket signature, because
+        "I have read all of it" is the box everybody ticks.
+      </p>
+    }
+    else
+    {
+      <form method="post" asp-page-handler="Accept">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="row">
+          <div class="field" style="margin:0;max-width:280px">
+            <label for="password">Your password</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" />
+          </div>
+          <div class="shrink" style="padding-bottom:2px">
+            <button type="submit">Sign — Responsibility Assumed</button>
+          </div>
+        </div>
+      </form>
+    }
+  </div>
+}
+else if (Model.Status == "DISPUTED")
+{
+  <div class="panel" style="border-color:var(--spec)">
+    <p class="secttl" style="color:var(--spec)">Disputed</p>
+    <p style="margin:0">@Model.DisputeReason</p>
+  </div>
+}

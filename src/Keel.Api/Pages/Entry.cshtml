@@ -1,0 +1,191 @@
+@page "/entry/{id:guid}"
+@model EntryModel
+@{
+    ViewData["Title"] = $"Entry — Keel";
+    string Sev(string level) => level switch {
+        "SPEC" => "spec", "ACTION" => "action", "ALERT" => "alert", _ => "none" };
+}
+
+<h1>Log entry</h1>
+<p class="subtitle">
+  @Model.Asset · @Model.Template v@(Model.TemplateVersion) ·
+  <span class="chip @(Model.Status == "APPROVED" ? "none" : "muted")">@Model.Status</span>
+</p>
+
+<div class="panel">
+  <div class="tablewrap">
+  <table>
+    <tbody>
+      <tr><th style="width:200px">Observed</th>
+          <td class="mono">@Model.ObservedAt.ToString("dd MMM yyyy HH:mm") UTC</td></tr>
+      <tr><th>Recorded by the server</th>
+          <td class="mono">@Model.RecordedAt.ToString("dd MMM yyyy HH:mm") UTC
+          @if (Model.LateMinutes >= 60)
+          {
+            <span class="chip alert">@(Model.LateMinutes / 60) h after it was observed</span>
+          }
+          </td></tr>
+      <tr><th>Entered by</th><td>@Model.EnteredBy</td></tr>
+      <tr><th>Record</th><td class="mono muted">@Model.EntryId</td></tr>
+      @if (Model.Supersedes is { } prev)
+      {
+        <tr><th>Corrects</th>
+            <td><a class="mono" href="/entry/@prev">@prev</a>
+                @if (Model.CorrectionReason is not null)
+                {
+                  <br /><span class="muted">@Model.CorrectionReason</span>
+                }
+            </td></tr>
+      }
+      @if (Model.SupersededBy is { } next)
+      {
+        <tr><th>Corrected by</th>
+            <td><a class="mono" href="/entry/@next">@next</a>
+                <br /><span class="muted">This is the superseded version, kept
+                because a change must never obscure what was recorded before
+                it.</span></td></tr>
+      }
+    </tbody>
+  </table>
+  </div>
+  <div class="row no-print" style="margin-top:14px">
+    @if (Model.Can("report.run"))
+    {
+      <div class="shrink">
+        <a class="btn ghost" href="/reports/entry/@Model.EntryId">Printable record</a>
+      </div>
+    }
+    @if (Model.Can("entry.correct") && Model.SupersededBy is null && Model.Status != "VOID")
+    {
+      <div class="shrink">
+        <a class="btn ghost" href="/correct/@Model.EntryId">Correct this record</a>
+      </div>
+    }
+  </div>
+</div>
+
+<div class="panel">
+  <p class="eyebrow">Readings</p>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Parameter</th><th class="tight">Value</th><th>Against limits</th><th>Note</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var v in Model.Values)
+    {
+      <tr>
+        <td>@v.Parameter</td>
+        <td class="num">@(v.Num?.ToString() ?? v.Text ?? "—") <span class="muted">@v.Uom</span></td>
+        <td><span class="chip @Sev(v.Breach)">@v.Breach</span></td>
+        <td class="muted">
+          @if (v.NotRecorded is not null) { <span class="chip muted">not recorded: @v.NotRecorded</span> }
+        </td>
+      </tr>
+    }
+    @if (Model.Values.Count == 0)
+    {
+      <tr><td colspan="4" class="empty">No readings on this entry.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="eyebrow">Signatures</p>
+  @if (Model.Signatures.Count == 0)
+  {
+    <p class="muted">Not signed.</p>
+  }
+  @foreach (var sg in Model.Signatures)
+  {
+    <div class="sig">
+      <div class="meaning">
+        @sg.Meaning — @sg.By
+        @if (sg.State != "VALID")
+        {
+          <span class="chip spec">@sg.State</span>
+        }
+      </div>
+      <div class="detail mono">
+        @sg.At.ToString("dd MMM yyyy HH:mm:ss") UTC · @sg.Tz ·
+        @sg.Username · @sg.Method · @sg.Components component@(sg.Components == 1 ? "" : "s")
+      </div>
+    </div>
+  }
+
+  @if (Model.AvailableMeanings.Count > 0)
+  {
+    <form method="post" asp-page-handler="Sign" class="no-print" style="margin-top:16px">
+      <input type="hidden" name="id" value="@Model.EntryId" />
+      <div class="row">
+        <div>
+          <label for="meaning">Sign this record as</label>
+          <select id="meaning" name="meaning" required>
+            @foreach (var m in Model.AvailableMeanings)
+            {
+              <option value="@m.Code">@m.Text</option>
+            }
+          </select>
+        </div>
+        <div>
+          <label for="password">Your password</label>
+          <input id="password" name="password" type="password"
+                 autocomplete="current-password"
+                 required="@Model.NeedsPassword" />
+          <p class="hint">
+            @if (Model.NeedsPassword)
+            {
+              <text>Both components are required (21 CFR 11.200(a)(1)).</text>
+            }
+            else
+            {
+              <text>You signed recently, so this is optional for a continuing session.</text>
+            }
+          </p>
+        </div>
+        <div class="shrink"><button type="submit">Sign</button></div>
+      </div>
+    </form>
+  }
+</div>
+
+<div class="panel">
+  <p class="eyebrow">Audit trail</p>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th class="tight">#</th><th>Action</th><th>Field</th><th>From</th><th>To</th>
+          <th>Reason</th><th>By</th><th class="tight">When</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var a in Model.AuditTrail)
+    {
+      <tr>
+        <td class="num muted">@a.Ordinal</td>
+        <td class="mono">@a.Action</td>
+        <td class="mono muted">@a.Field</td>
+        <td class="mono muted">@a.Old</td>
+        <td class="mono">@a.New</td>
+        <td class="muted">@a.Reason</td>
+        <td>@a.Actor</td>
+        <td class="tight mono muted">@a.At.ToString("dd MMM HH:mm:ss")</td>
+      </tr>
+    }
+    @if (Model.AuditTrail.Count == 0)
+    {
+      <tr><td colspan="8" class="empty">No audit events yet.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+  <p class="hint">
+    Every row is hash-chained to the one before it. Altering any of them breaks
+    the chain, and the daily checkpoint is signed by a key the database never holds.
+  </p>
+</div>
+
+<p class="no-print">
+  <a class="btn ghost" href="/reports/entry/@Model.EntryId">Printable record</a>
+</p>

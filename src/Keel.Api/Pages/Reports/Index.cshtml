@@ -1,0 +1,139 @@
+@page "/reports"
+@model Keel.Api.Pages.Reports.IndexModel
+@{
+    ViewData["Title"] = "Reports — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Reports", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Reports and exports</h1>
+    <p class="subtitle">
+      Choose what you want to look at before you run it. Every report is a page
+      you can read, print to PDF, or download as Excel or CSV.
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panelhead" style="padding:0 0 12px;border:0">
+    <p class="eyebrow" style="margin:0">Readings outside limits</p>
+  </div>
+  <p style="margin:0 0 16px">
+    Everything that breached an alert, action or spec limit, with a link to the
+    record it came from. This is the one a process engineer asks for.
+  </p>
+  <form method="get" action="/reports/breaches">
+    <div class="row">
+      <div>
+        <label for="bf">From</label>
+        <input id="bf" name="from" type="date" value="@Model.From" />
+      </div>
+      <div>
+        <label for="bt">To</label>
+        <input id="bt" name="to" type="date" value="@Model.To" />
+      </div>
+      <div>
+        <label for="ba">Equipment</label>
+        <select id="ba" name="asset">
+          <option value="">All equipment</option>
+          @foreach (var a in Model.Assets)
+          {
+            <option value="@a.Id">@a.Code — @a.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="bp">Round</label>
+        <select id="bp" name="template">
+          <option value="">All rounds</option>
+          @foreach (var t in Model.Templates)
+          {
+            <option value="@t.Id">@t.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="bl">Severity</label>
+        <select id="bl" name="level">
+          <option value="">Any</option>
+          <option value="ALERT">Alert only</option>
+          <option value="ACTION">Action only</option>
+          <option value="SPEC">Out of spec only</option>
+        </select>
+      </div>
+      <div class="shrink"><button type="submit">Run</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panelhead" style="padding:0 0 12px;border:0">
+    <p class="eyebrow" style="margin:0">Operations summary</p>
+  </div>
+  <p style="margin:0 0 16px">
+    How much was recorded, how much of it breached, how much was entered late
+    and how much is still unsigned — by equipment. This is the one a plant
+    manager reads on a Monday.
+  </p>
+  <form method="get" action="/reports/summary">
+    <div class="row">
+      <div>
+        <label for="sf">From</label>
+        <input id="sf" name="from" type="date" value="@Model.From" />
+      </div>
+      <div>
+        <label for="st">To</label>
+        <input id="st" name="to" type="date" value="@Model.To" />
+      </div>
+      <div>
+        <label for="sa">Equipment</label>
+        <select id="sa" name="asset">
+          <option value="">All equipment</option>
+          @foreach (var a in Model.Assets)
+          {
+            <option value="@a.Id">@a.Code — @a.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="sp">Round</label>
+        <select id="sp" name="template">
+          <option value="">All rounds</option>
+          @foreach (var t in Model.Templates)
+          {
+            <option value="@t.Id">@t.Name</option>
+          }
+        </select>
+      </div>
+      <div class="shrink"><button type="submit">Run</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panelhead" style="padding:0 0 12px;border:0">
+    <p class="eyebrow" style="margin:0">One record, printed</p>
+  </div>
+  <p style="margin:0">
+    The human readable form of a single record — readings with the limits they
+    were judged against, every signature with its printed name, time and
+    <em>meaning</em>, and the audit trail. Open any record and use
+    <strong>Printable record</strong>. It is what an inspector is handed.
+  </p>
+</div>
+
+<div class="panel">
+  <div class="panelhead" style="padding:0 0 12px;border:0">
+    <p class="eyebrow" style="margin:0">Inspection Export</p>
+  </div>
+  <p style="margin:0 0 12px">
+    The full regulatory copy: records, the complete audit trail, every template
+    version and every signature, in a signed bundle. An inspector can verify it
+    on a laptop with no database, no network and nothing installed — which is
+    the part that wins the room.
+  </p>
+  <p class="hint" style="margin:0 0 10px">Produced from the command line:</p>
+  <pre class="mono" style="background:var(--surface-2);border:1px solid var(--rule-soft);padding:12px 14px;border-radius:6px;overflow-x:auto;margin:0">keel export --tenant &lt;id&gt; --from 2026-01-01 --to 2027-01-01 --out bundle.zip --key private.pem
+keel verify-bundle --bundle bundle.zip --pubkey public.pem</pre>
+</div>

@@ -1,0 +1,113 @@
+@page "/setup/lists"
+@model Keel.Api.Pages.Setup.ListsModel
+@{
+    ViewData["Title"] = "Pick lists — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Pick lists", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Pick lists</h1>
+    <p class="subtitle">
+      The fixed choices on a form, and which of them mean something went wrong.
+    </p>
+  </div>
+</div>
+
+@foreach (var d in Model.Dicts)
+{
+  <div class="panel">
+    <div class="pagehead" style="margin-bottom:14px">
+      <div>
+        <p class="eyebrow" style="margin:0">@d.Code</p>
+        <h2 style="margin:2px 0 0">@d.Name</h2>
+      </div>
+      <div class="actions">
+        <span class="muted small" style="align-self:center">
+          @(d.UsedBy == 0 ? "not used yet" : $"used by {d.UsedBy} parameter{(d.UsedBy == 1 ? "" : "s")}")
+        </span>
+      </div>
+    </div>
+
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th class="tight">#</th><th>Key</th><th>Shown as</th>
+            <th class="tight">Raises a deviation</th><th class="tight"></th></tr>
+      </thead>
+      <tbody>
+      @foreach (var o in d.Options)
+      {
+        <tr class="@(o.Active ? "" : "gone")">
+          <td class="num muted">@o.Ordinal</td>
+          <td class="mono">@o.Key</td>
+          <td>@o.Label</td>
+          <td>@if (o.IsDeviation) { <span class="chip spec">yes</span> }</td>
+          <td class="tight">
+            @if (o.Active)
+            {
+              <form method="post" asp-page-handler="Retire" style="display:inline">
+                <input type="hidden" name="optionId" value="@o.Id" />
+                <button class="ghost small" type="submit">Retire</button>
+              </form>
+            }
+            else
+            {
+              <span class="chip muted">retired</span>
+            }
+          </td>
+        </tr>
+      }
+      @if (d.Options.Count == 0)
+      {
+        <tr><td colspan="5" class="empty">No options yet.</td></tr>
+      }
+      </tbody>
+    </table>
+    </div>
+
+    <form method="post" asp-page-handler="Option" style="margin-top:16px">
+      <input type="hidden" name="dictionaryId" value="@d.Id" />
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label>Key</label>
+          <input name="key" type="text" required placeholder="PASS" />
+        </div>
+        <div class="field" style="margin:0">
+          <label>Shown as</label>
+          <input name="label" type="text" required placeholder="Pass" />
+        </div>
+        <div class="shrink" style="align-self:center;padding-top:14px">
+          <label class="check" style="margin:0">
+            <input type="checkbox" name="deviation" />
+            <span><b>Raises a deviation</b></span>
+          </label>
+        </div>
+        <div class="shrink"><button class="ghost" type="submit">Add option</button></div>
+      </div>
+    </form>
+  </div>
+}
+
+<div class="panel">
+  <p class="secttl">Add a list</p>
+  <form method="post" asp-page-handler="List">
+    <div class="row">
+      <div class="field" style="margin:0">
+        <label for="code">Code</label>
+        <input id="code" name="code" type="text" required placeholder="pass_fail" />
+      </div>
+      <div class="field" style="margin:0">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required placeholder="Pass / fail" />
+      </div>
+      <div class="shrink"><button type="submit">Add</button></div>
+    </div>
+  </form>
+</div>
+
+<p class="hint">
+  Options are retired, never deleted, and every reading stores the label it was
+  shown. A record from years ago still reads correctly after somebody renames
+  an option — which is why this screen is safe to hand to a plant engineer.
+</p>

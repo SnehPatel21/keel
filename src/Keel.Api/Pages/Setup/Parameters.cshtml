@@ -1,0 +1,103 @@
+@page "/setup/parameters"
+@model Keel.Api.Pages.Setup.ParametersModel
+@{
+    ViewData["Title"] = "Parameters — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Parameters", null) };
+
+    string Range(decimal? lo, decimal? hi) =>
+        lo is null && hi is null ? "—" : $"{lo?.ToString() ?? "–"} … {hi?.ToString() ?? "–"}";
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Parameters and limits</h1>
+    <p class="subtitle">Everything the plant records, and what counts as normal.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/setup/parameters/new">Add a parameter</a>
+  </div>
+</div>
+
+<div class="panel">
+  <form method="get">
+    <div class="row">
+      <div>
+        <label for="q">Search</label>
+        <input id="q" name="q" type="search" value="@Model.Query"
+               placeholder="Code, name, or what an operator calls it" />
+      </div>
+      <div class="shrink"><button class="ghost" type="submit">Search</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Code</th><th>Name</th><th class="tight">Type</th><th class="tight">Unit</th>
+          <th class="tight num">Alert</th><th class="tight num">Action</th>
+          <th class="tight num">Spec</th><th class="tight">Used by</th><th></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var p in Model.Rows)
+    {
+      <tr>
+        <td class="mono"><a href="/setup/parameters/@p.Id">@p.Code</a></td>
+        <td>
+          @p.Name
+          @if (p.List is not null) { <br /><span class="muted small">list: @p.List</span> }
+        </td>
+        <td class="muted small">@p.DataType.Replace('_', ' ').ToLowerInvariant()</td>
+        <td class="mono">@p.Uom</td>
+        <td class="num mono small">@Range(p.AlertLo, p.AlertHi)</td>
+        <td class="num mono small">@Range(p.ActionLo, p.ActionHi)</td>
+        <td class="num mono small">@Range(p.Lsl, p.Usl)</td>
+        <td class="tight muted small">
+          @(p.UsedBy == 0 ? "not used yet" : $"{p.UsedBy} round{(p.UsedBy == 1 ? "" : "s")}")
+        </td>
+        <td class="tight">
+          @if (p.Critical) { <span class="chip spec">critical</span> }
+          @if (!p.Active) { <span class="chip muted">retired</span> }
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="9" class="empty">
+        @(string.IsNullOrEmpty(Model.Query)
+            ? "No parameters yet."
+            : $"Nothing matches “{Model.Query}”.")
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="eyebrow">Three tiers, not one range</p>
+  <div class="grid four">
+    <div>
+      <p><span class="chip alert">alert</span></p>
+      <p class="hint">Watch the trend. Nothing is required of the operator.</p>
+    </div>
+    <div>
+      <p><span class="chip action">action</span></p>
+      <p class="hint">A documented response is expected.</p>
+    </div>
+    <div>
+      <p><span class="chip spec">spec</span></p>
+      <p class="hint">Out of specification. Raises a deviation.</p>
+    </div>
+    <div>
+      <p><span class="chip none">within</span></p>
+      <p class="hint">Recorded and normal.</p>
+    </div>
+  </div>
+  <p class="hint">
+    Most systems have one range, and then cannot tell a drift from an
+    excursion. The database applies these on the way in, against the limits in
+    force at that instant — the screen never decides.
+  </p>
+</div>

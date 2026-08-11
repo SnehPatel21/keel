@@ -1,0 +1,122 @@
+@page "/handovers"
+@model Keel.Api.Pages.HandoversModel
+@{
+    ViewData["Title"] = "Shift handover — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Operations", null), ("Shift handover", null) };
+
+    string StatusChip(string s) => s switch
+    {
+        "ACCEPTED" => "none",
+        "HANDED_OVER" => "alert",
+        "DISPUTED" => "spec",
+        "READY" => "accent",
+        _ => "muted",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Shift handover</h1>
+    <p class="subtitle">
+      Prepared through the shift, exchanged at the end of it, and cross-checked
+      by whoever is taking over.
+    </p>
+  </div>
+</div>
+
+@if (Model.Open.Count > 0)
+{
+  <h2>In progress</h2>
+  <div class="panel flush">
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Area</th><th>Shift</th><th>Handing to</th><th>State</th>
+            <th class="num tight">Items</th><th class="num tight">To acknowledge</th>
+            <th class="tight">Blocking</th><th class="tight">Oldest carry-over</th></tr>
+      </thead>
+      <tbody>
+      @foreach (var h in Model.Open)
+      {
+        <tr>
+          <td class="mono"><a href="/handover/@h.Id">@h.Scope</a></td>
+          <td>@h.FromShift<br /><span class="muted small mono">@h.FromStart.ToString("dd MMM HH:mm")</span></td>
+          <td>@h.ToShift<br /><span class="muted small mono">@h.ToStart.ToString("dd MMM HH:mm")</span></td>
+          <td><span class="chip @StatusChip(h.Status)">@h.Status.Replace('_', ' ').ToLowerInvariant()</span></td>
+          <td class="num">@h.Items</td>
+          <td class="num">
+            @if (h.Unacknowledged > 0) { <strong>@h.Unacknowledged</strong> } else { <text>—</text> }
+          </td>
+          <td class="tight">
+            @if (h.Blocking > 0) { <span class="chip spec">@h.Blocking</span> }
+          </td>
+          <td class="tight">
+            @if (h.OldestCarry >= 6)
+            {
+              <span class="chip spec">@h.OldestCarry shifts</span>
+            }
+            else if (h.OldestCarry >= 3)
+            {
+              <span class="chip alert">@h.OldestCarry shifts</span>
+            }
+            else if (h.OldestCarry > 0)
+            {
+              <span class="muted small">@h.OldestCarry shifts</span>
+            }
+          </td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+  </div>
+}
+else
+{
+  <div class="panel"><p class="empty">No handover is open right now.</p></div>
+}
+
+@if (Model.Recent.Count > 0)
+{
+  <h2>Completed</h2>
+  <div class="panel flush">
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Area</th><th>Shift</th><th>Method</th>
+            <th class="num tight">Items</th><th class="tight">Preparation</th></tr>
+      </thead>
+      <tbody>
+      @foreach (var h in Model.Recent)
+      {
+        <tr>
+          <td class="mono"><a href="/handover/@h.Id">@h.Scope</a></td>
+          <td>@h.FromShift → @h.ToShift<br />
+              <span class="muted small mono">@h.FromStart.ToString("dd MMM yyyy")</span></td>
+          <td class="muted small">@h.Method.Replace('_', ' ').ToLowerInvariant()</td>
+          <td class="num">@h.Items</td>
+          <td class="tight">
+            @if (h.PrepMinutes is { } m)
+            {
+              @if (m < 5)
+              {
+                <span class="chip alert">@m min</span>
+              }
+              else
+              {
+                <span class="muted small">@m min</span>
+              }
+            }
+          </td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+    <p class="hint">
+      Preparation time is measured because a handover finalised in under five
+      minutes was not prepared. It is one of the quality signals a paper
+      logbook cannot produce, and it is what a process-safety manager reads.
+    </p>
+  </div>
+}

@@ -56,3 +56,7 @@ report/**/out/
 
 # Logs
 *.log
+deploy/.env
+deploy/.previous-image
+deploy/backups/
+**/.env

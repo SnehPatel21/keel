@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Keel.Api;
+using Keel.Api.Console;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -53,6 +54,11 @@ if (!string.IsNullOrWhiteSpace(devCorsOrigins))
 builder.Services.AddSingleton(dataSource);
 builder.Services.AddSingleton<TenantContext>();
 builder.Services.AddSingleton<DeviceAuth>();
+builder.Services.AddSingleton<ConsoleAuth>();
+
+// The web console. Server-rendered on purpose: one process, one language,
+// no build chain, and the same renderer produces the printable reports.
+builder.Services.AddRazorPages();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -76,11 +82,34 @@ if (!string.IsNullOrWhiteSpace(devCorsOrigins))
 app.UseExceptionHandler(handler => handler.Run(async context =>
 {
     context.Response.StatusCode = 500;
-    context.Response.ContentType = "application/json";
-    await context.Response.WriteAsJsonAsync(new ApiError(
-        "INTERNAL",
-        "The request could not be completed. Nothing was applied.",
-        "Retry. Operations are idempotent, so resending is safe."));
+
+    // A device gets JSON it can act on; a person gets a page they can read.
+    // Returning JSON to a browser would show an operator a stack-trace-shaped
+    // blob and tell them nothing about whether their work was saved.
+    var isApi = context.Request.Path.StartsWithSegments("/sync")
+             || context.Request.Path.StartsWithSegments("/health");
+
+    if (isApi)
+    {
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new ApiError(
+            "INTERNAL",
+            "The request could not be completed. Nothing was applied.",
+            "Retry. Operations are idempotent, so resending is safe."));
+        return;
+    }
+
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.WriteAsync("""
+        <!doctype html><meta charset="utf-8"><title>Something went wrong</title>
+        <link rel="stylesheet" href="/keel.css">
+        <main style="max-width:560px;margin:9vh auto;padding:0 20px">
+          <h1>Something went wrong</h1>
+          <p>That page could not be shown. <strong>Nothing you entered has been
+          lost</strong> &mdash; anything already saved is still saved.</p>
+          <p><a class="btn" href="/">Back to the dashboard</a></p>
+        </main>
+        """);
 }));
 
 app.MapGet("/health", async (NpgsqlDataSource ds, CancellationToken ct) =>
@@ -101,6 +130,8 @@ app.MapGet("/health", async (NpgsqlDataSource ds, CancellationToken ct) =>
     }
 });
 
+app.UseStaticFiles();
+app.MapRazorPages();
 app.MapSync();
 
 app.Run();

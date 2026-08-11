@@ -1,0 +1,247 @@
+@page "/guide"
+@model Keel.Api.Pages.GuideModel
+@{
+    ViewData["Title"] = "How Keel works — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("How it works", null) };
+    var me = Model.CurrentUser!;
+}
+
+<div class="pagehead">
+  <div>
+    <h1>How Keel works</h1>
+    <p class="subtitle">
+      What each screen is for, in the order you would actually use them.
+    </p>
+  </div>
+</div>
+
+@* ------------------------------------------------------------ the one idea *@
+<div class="panel">
+  <p class="secttl">The one idea</p>
+  <p style="margin:0 0 12px;font-size:16px">
+    Keel is a <strong>logbook</strong>. Somebody writes down what a piece of
+    equipment was doing, somebody else checks it and signs, and afterwards you
+    can prove exactly what was written, by whom, and when.
+  </p>
+  <p style="margin:0">
+    Everything else on these screens exists to make those three things
+    trustworthy enough that a regulator accepts them. The database — not the
+    screen — decides whether a reading is out of limits, whether a signature is
+    allowed, and whether a record can be changed. That is why some buttons
+    refuse you: they are not being awkward, they are enforcing a rule.
+  </p>
+</div>
+
+@* -------------------------------------------------------------- the journey *@
+<div class="panel">
+  <p class="secttl">A reading, from typing it to filing it</p>
+
+  <div class="flow">
+    <div class="flowstep">
+      <span class="n">1</span>
+      <div>
+        <b>Record a reading</b>
+        <p>
+          An operator picks the equipment and the round, and fills in the form.
+          The form is drawn from the version of that round in force right now,
+          so what you are asked for is what the plant currently requires.
+        </p>
+        @if (Model.FirstAssetId is { } a && Model.FirstTemplateVersionId is { } t)
+        {
+          <p><a class="btn ghost" href="/capture?asset=@a&template=@t">Try it on @Model.FirstAssetCode</a></p>
+        }
+      </div>
+    </div>
+
+    <div class="flowstep">
+      <span class="n">2</span>
+      <div>
+        <b>The database judges it</b>
+        <p>
+          As the reading is saved it is compared against three limits: an
+          <span class="chip alert">alert</span> means watch the trend, an
+          <span class="chip action">action</span> means a documented response is
+          expected, and <span class="chip spec">spec</span> means it is out of
+          specification and raises a deviation. The form warns you as you type,
+          but the verdict on the record is the database's.
+        </p>
+      </div>
+    </div>
+
+    <div class="flowstep">
+      <span class="n">3</span>
+      <div>
+        <b>Somebody signs it</b>
+        <p>
+          The person who took the reading signs <em>Performed By</em>. Signing
+          asks for your password again — that is the second half of an
+          electronic signature, not an inconvenience. Then somebody
+          <strong>else</strong> signs <em>Verified By</em>. You cannot verify
+          your own work; the system refuses it.
+        </p>
+        @if (Model.AwaitingSignature > 0 && Model.Can("entry.review"))
+        {
+          <p><a class="btn ghost" href="/review">@Model.AwaitingSignature record(s) waiting for a signature</a></p>
+        }
+      </div>
+    </div>
+
+    <div class="flowstep">
+      <span class="n">4</span>
+      <div>
+        <b>If it was wrong, correct it — nothing is overwritten</b>
+        <p>
+          A correction writes a <strong>new</strong> record and keeps the old
+          one, marked <span class="chip muted">amended</span>, linked to its
+          replacement with your reason. Both stay readable forever. There is no
+          edit button anywhere in Keel that changes what a record said.
+        </p>
+      </div>
+    </div>
+
+    <div class="flowstep">
+      <span class="n">5</span>
+      <div>
+        <b>Hand the shift over</b>
+        <p>
+          At the end of a shift the handover is already written: Keel has been
+          collecting what happened — breaches, incomplete rounds, open
+          deviations, active overrides — all shift. The outgoing operator adds
+          their judgement and signs; the incoming operator reads each item and
+          signs to accept.
+        </p>
+        @if (Model.Can("handover.give"))
+        {
+          <p><a class="btn ghost" href="/handovers">Open shift handover</a></p>
+        }
+      </div>
+    </div>
+
+    <div class="flowstep">
+      <span class="n">6</span>
+      <div>
+        <b>Get it out</b>
+        <p>
+          Reports scoped to the equipment, the round and the dates you care
+          about, as a page, a PDF, Excel or CSV. Any single record can be
+          printed as the form an inspector is handed — every signature with its
+          printed name, the time, and what the signature <em>meant</em>.
+        </p>
+        @if (Model.Can("report.run"))
+        {
+          <p><a class="btn ghost" href="/reports">Open reports</a></p>
+        }
+      </div>
+    </div>
+  </div>
+</div>
+
+@* ------------------------------------------------------------ what you see *@
+<div class="panel">
+  <p class="secttl">What each thing in the sidebar is</p>
+  <div class="tablewrap">
+  <table>
+    <tbody>
+      <tr>
+        <td style="width:190px"><strong>Dashboard</strong></td>
+        <td>What needs attention right now — breaches, records waiting to be
+            signed, anything that would block a shift handover.</td>
+      </tr>
+      <tr>
+        <td><strong>Record a reading</strong></td>
+        <td>Where an operator writes down what they saw. The main screen of the
+            product.</td>
+      </tr>
+      <tr>
+        <td><strong>Sign off</strong></td>
+        <td>The queue of records waiting for a second person to check and sign.
+            Oldest first.</td>
+      </tr>
+      <tr>
+        <td><strong>Shift handover</strong></td>
+        <td>The end-of-shift exchange. Two signatures, and the incoming shift
+            ticks off each item individually.</td>
+      </tr>
+      <tr>
+        <td><strong>Reports &amp; exports</strong></td>
+        <td>Choose the equipment, round and dates, then read it, print it or
+            download it.</td>
+      </tr>
+      <tr>
+        <td><strong>Plant setup</strong></td>
+        <td>What the plant is made of and what it records: equipment,
+            parameters and their limits, units, pick lists, rounds — and the
+            people, roles and devices.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+@* ------------------------------------------------------------- what you can *@
+<div class="panel">
+  <p class="secttl">What you, @me.PrintedName, can do</p>
+  <p style="margin:0 0 14px">
+    Keel gives permissions to <em>roles</em> and roles to people, so what you
+    see depends on the job you hold rather than on you personally. Anything you
+    do not have is hidden from the sidebar — and refused if you type its address
+    directly, with the missing permission named.
+  </p>
+  <div class="grid two">
+    <div>
+      <p class="eyebrow">You can</p>
+      <ul class="plain">
+        @if (Model.Can("console.capture")) { <li>Record readings</li> }
+        @if (Model.Can("signature.perform")) { <li>Sign for work you did</li> }
+        @if (Model.Can("signature.verify")) { <li>Verify somebody else's work</li> }
+        @if (Model.Can("entry.review")) { <li>Work the sign-off queue</li> }
+        @if (Model.Can("entry.correct")) { <li>Correct a record</li> }
+        @if (Model.Can("handover.give")) { <li>Prepare and hand over a shift</li> }
+        @if (Model.Can("report.run")) { <li>Run and export reports</li> }
+        @if (Model.Can("console.config")) { <li>Set up equipment, parameters and limits</li> }
+        @if (Model.Can("console.users")) { <li>Add people and assign their roles</li> }
+        @if (Model.Can("console.devices")) { <li>Register devices and issue tokens</li> }
+      </ul>
+    </div>
+    <div>
+      <p class="eyebrow">Nobody can</p>
+      <ul class="plain">
+        <li>Change what a record said — corrections are new records</li>
+        <li>Delete a record, a person, or a piece of equipment</li>
+        <li>Verify their own work</li>
+        <li>Reuse a username that has ever existed</li>
+        <li>Switch off the audit trail</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+@if (Model.Fresh)
+{
+  <div class="panel">
+    <p class="secttl">This plant is empty — start here</p>
+    <p style="margin:0 0 12px">
+      Nothing can be recorded until there is something to record it against.
+    </p>
+    <ol class="plain">
+      <li><a href="/setup/units">Units of measure</a> — bar, °C, whatever you read in.</li>
+      <li><a href="/setup/assets">Equipment</a> — the site first, then areas, then the units under them.</li>
+      <li><a href="/setup/parameters">Parameters</a> — what gets recorded, and the three limits for each.</li>
+      <li>A <a href="/setup/templates">round</a> that groups those parameters into a form. Published with <span class="mono">keel apply</span> and <span class="mono">keel promote</span>.</li>
+      <li><a href="/setup/users">People</a>, and the <a href="/setup/roles">roles</a> that say what they may do.</li>
+    </ol>
+  </div>
+}
+else
+{
+  <div class="panel">
+    <p class="secttl">Where this plant stands</p>
+    <div class="grid four">
+      <div class="tile"><span class="n">@Model.Assets</span><span class="l">Equipment</span></div>
+      <div class="tile"><span class="n">@Model.Rounds</span><span class="l">Rounds in force</span></div>
+      <div class="tile"><span class="n">@Model.RecordsThisWeek</span><span class="l">Records this week</span></div>
+      <div class="tile @(Model.AwaitingSignature > 0 ? "sev-alert" : "sev-none")">
+        <span class="n">@Model.AwaitingSignature</span><span class="l">Awaiting a signature</span></div>
+    </div>
+  </div>
+}

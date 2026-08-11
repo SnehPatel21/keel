@@ -1,0 +1,255 @@
+@page "/safety/inspections"
+@model Keel.Api.Pages.Safety.InspectionsModel
+@{
+    ViewData["Title"] = "Mechanical integrity — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Process safety", "/safety"), ("Mechanical integrity", null),
+    };
+
+    string SevChip(string s) => s switch
+    {
+        "CRITICAL" => "spec", "HIGH" => "action", "MEDIUM" => "alert", _ => "muted",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Mechanical integrity</h1>
+    <p class="subtitle">
+      Inspection records and what they found — OSHA PSM 1910.119(j).
+    </p>
+  </div>
+</div>
+
+@if (Model.Blocking > 0)
+{
+  <div class="flash error">
+    @Model.Blocking deficienc@(Model.Blocking == 1 ? "y is" : "ies are") blocking equipment
+    from further use. Correct it, or authorise continued operation with
+    compensating measures — 1910.119(j)(5) allows both, and nothing else.
+  </div>
+}
+
+<h2>Open deficiencies</h2>
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Equipment</th><th>What is wrong</th><th class="tight">Severity</th>
+          <th>Status</th><th class="tight"></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var d in Model.Deficiencies)
+    {
+      <tr>
+        <td>
+          <span class="mono">@d.AssetCode</span>
+          <br /><span class="muted small mono">@d.EquipmentId</span>
+        </td>
+        <td>
+          @d.Description
+          @if (d.Measured is not null)
+          {
+            <br /><span class="muted small mono">measured @d.Measured, limit @d.Limit</span>
+          }
+        </td>
+        <td class="tight"><span class="chip @SevChip(d.Severity)">@d.Severity.ToLowerInvariant()</span></td>
+        <td class="small">
+          @if (d.BlocksUse && d.Status == "OPEN")
+          {
+            <span class="chip spec">blocks use</span>
+          }
+          else if (d.Status == "TEMP_AUTHORISED")
+          {
+            <span class="chip alert">operating under authorisation</span>
+            <br /><span class="muted small">@d.Compensating</span>
+            @if (d.TempExpires is { } te)
+            {
+              <br /><span class="mono small">expires @te.ToString("dd MMM yyyy")</span>
+            }
+          }
+          else
+          {
+            <span class="chip muted">@d.Status.Replace('_', ' ').ToLowerInvariant()</span>
+          }
+        </td>
+        <td class="tight">
+          <details class="rowform">
+            <summary>Act</summary>
+            <div class="rowformbody">
+              @if (Model.Can("mi.authorise_temp") && d.Status == "OPEN")
+              {
+                <form method="post" asp-page-handler="Authorise" style="margin-bottom:16px">
+                  <input type="hidden" name="id" value="@d.Id" />
+                  <label>What assures safe operation meanwhile?</label>
+                  <input name="compensating" type="text" required
+                         placeholder="Daily thickness checks, pressure limited to 6 bar" />
+                  <label style="margin-top:8px">Expires in (days)</label>
+                  <input name="days" type="number" min="1" max="180" value="7" />
+                  <label style="margin-top:8px">Your password</label>
+                  <input name="password" type="password" autocomplete="current-password" />
+                  <button class="ghost" type="submit" style="margin-top:8px">
+                    Authorise continued operation</button>
+                </form>
+              }
+              @if (Model.Can("mi.deficiency"))
+              {
+                <form method="post" asp-page-handler="Correct">
+                  <input type="hidden" name="id" value="@d.Id" />
+                  <label>What was done to correct it?</label>
+                  <input name="correction" type="text" required />
+                  <button type="submit" style="margin-top:8px">Mark corrected</button>
+                </form>
+              }
+            </div>
+          </details>
+        </td>
+      </tr>
+    }
+    @if (Model.Deficiencies.Count == 0)
+    {
+      <tr><td colspan="5" class="empty">Nothing outstanding.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h2>Recent inspections</h2>
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th class="tight">Date</th><th>Equipment</th><th>What was tested</th>
+          <th>Results</th><th>By</th><th class="tight">Outcome</th>
+          <th class="tight">Next due</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var i in Model.Recent)
+    {
+      <tr>
+        <td class="tight mono small">@i.InspectedAt.ToString("dd MMM yyyy")</td>
+        <td><span class="mono">@i.AssetCode</span>
+            <br /><span class="muted small mono">@i.EquipmentId</span></td>
+        <td class="small">@i.TestDescription
+            <br /><span class="muted">@i.Type.Replace('_',' ').ToLowerInvariant()</span>
+            @if (i.RagesRef is not null) { <span class="muted mono">· @i.RagesRef</span> }</td>
+        <td class="small">@i.Results</td>
+        <td class="small">@i.PerformedBy</td>
+        <td class="tight">
+          <span class="chip @(i.Outcome == "ACCEPTABLE" ? "none" : "spec")">
+            @i.Outcome.Replace('_',' ').ToLowerInvariant()</span>
+        </td>
+        <td class="tight mono small muted">@i.NextDue?.ToString("dd MMM yyyy")</td>
+      </tr>
+    }
+    @if (Model.Recent.Count == 0)
+    {
+      <tr><td colspan="7" class="empty">No inspections recorded yet.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="secttl">Record an inspection</p>
+  <p class="hint" style="margin:0 0 16px">
+    Every field below is one 1910.119(j)(4)(iv) names by hand: the date, who
+    performed it, the equipment identifier, a description of what was done, and
+    the results. None of them can be left blank.
+  </p>
+  <form method="post" asp-page-handler="Record">
+    <div class="row">
+      <div class="field" style="margin:0">
+        <label for="asset">Equipment</label>
+        <select id="asset" name="asset" required>
+          <option value="">Choose…</option>
+          @foreach (var a in Model.Assets)
+          {
+            <option value="@a.Id">@a.Code — @a.Name</option>
+          }
+        </select>
+      </div>
+      <div class="field" style="margin:0">
+        <label for="equipmentId">Serial number or identifier</label>
+        <input id="equipmentId" name="equipmentId" type="text" required
+               placeholder="V-101 shell, serial 88213" />
+      </div>
+      <div class="field" style="margin:0;max-width:230px">
+        <label for="type">Kind of inspection</label>
+        <select id="type" name="type">
+          @foreach (var (code, label) in Keel.Api.Pages.Safety.InspectionsModel.Types)
+          {
+            <option value="@code">@label</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="field" style="margin:0">
+        <label for="testDescription">What was done</label>
+        <input id="testDescription" name="testDescription" type="text" required
+               placeholder="Ultrasonic thickness at 12 CMLs, shell course 2" />
+      </div>
+      <div class="field" style="margin:0;max-width:220px">
+        <label for="ragesRef">Standard</label>
+        <input id="ragesRef" name="ragesRef" type="text" placeholder="API 510" />
+      </div>
+      <div class="field" style="margin:0;max-width:220px">
+        <label for="procedureRef">Procedure</label>
+        <input id="procedureRef" name="procedureRef" type="text" />
+      </div>
+    </div>
+
+    <div class="field" style="margin-top:16px">
+      <label for="results">Results</label>
+      <textarea id="results" name="results" required style="min-height:60px"
+                placeholder="Minimum reading 8.1 mm against t-min of 7.4 mm."></textarea>
+    </div>
+
+    <div class="row">
+      <div class="field" style="margin:0;max-width:220px">
+        <label for="outcome">Outcome</label>
+        <select id="outcome" name="outcome">
+          <option value="ACCEPTABLE">Acceptable</option>
+          <option value="DEFICIENT">Deficient</option>
+          <option value="NOT_ACCEPTABLE">Not acceptable</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0;max-width:180px">
+        <label for="measured">Measured value</label>
+        <input id="measured" name="measured" type="number" step="any" />
+      </div>
+      <div class="field" style="margin:0;max-width:200px">
+        <label for="nextDueMonths">Next due in (months)</label>
+        <input id="nextDueMonths" name="nextDueMonths" type="number" min="0" max="240" value="12" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="field" style="margin:0">
+        <label for="deficiency">If it was not acceptable, what is wrong?</label>
+        <input id="deficiency" name="deficiency" type="text"
+               placeholder="Required unless the outcome is acceptable" />
+      </div>
+      <div class="field" style="margin:0;max-width:200px">
+        <label for="severity">Severity</label>
+        <select id="severity" name="severity">
+          <option value="LOW">Low</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="HIGH" selected>High</option>
+          <option value="CRITICAL">Critical</option>
+        </select>
+      </div>
+      <div class="shrink" style="padding-bottom:2px"><button type="submit">Record</button></div>
+    </div>
+    <p class="hint">
+      High and critical deficiencies block the equipment from further use.
+      That is 1910.119(j)(5): correct it before further use, or take necessary
+      means to assure safe operation — and the second one has to be signed for.
+    </p>
+  </form>
+</div>

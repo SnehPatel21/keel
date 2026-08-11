@@ -1,0 +1,97 @@
+@page "/correct/{id:guid}"
+@model Keel.Api.Pages.CorrectModel
+@{
+    ViewData["Title"] = "Correct a record — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Operations", null),
+        ("Record", $"/entry/{Model.EntryId}"),
+        ("Correct", null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Correct this record</h1>
+    <p class="subtitle">
+      @Model.Asset · @Model.Template v@(Model.TemplateVersion) ·
+      observed @Model.ObservedAt.ToString("dd MMM yyyy HH:mm") UTC
+    </p>
+  </div>
+</div>
+
+@if (Model.Blocked is not null)
+{
+  <div class="flash error">@Model.Blocked</div>
+  <p><a class="btn ghost" href="/entry/@Model.EntryId">Back to the record</a></p>
+  return;
+}
+
+<div class="panel">
+  <p class="eyebrow">What happens when you save</p>
+  <p style="margin:0">
+    Nothing is overwritten. A <strong>new record</strong> is written with the
+    values below, and this one is kept exactly as it is, marked
+    <span class="chip muted">AMENDED</span> and linked to its replacement with
+    your reason. Both stay readable forever — 21 CFR 11.10(e) requires that a
+    change never obscure what was previously recorded.
+  </p>
+  @if (Model.SignatureCount > 0)
+  {
+    <p class="hint">
+      This record carries <strong>@Model.SignatureCount signature(s)</strong>.
+      They stay on the original, where they belong: they attest to what that
+      record said. The correction starts unsigned and needs signing again.
+    </p>
+  }
+</div>
+
+<form method="post">
+  @foreach (var group in Model.Fields.GroupBy(f => f.Section))
+  {
+    <div class="panel">
+      <p class="secttl">@group.Key</p>
+      @foreach (var f in group)
+      {
+        <div class="row" style="align-items:flex-start">
+          <div style="flex:1 1 320px"><partial name="_Field" model="f" /></div>
+          <div class="shrink was">
+            <span class="l">recorded</span>
+            <span class="mono">@(f.Current ?? "—")</span>
+            @if (f.CurrentBreach != "NONE")
+            {
+              <span class="chip @f.CurrentBreach.ToLowerInvariant()">@f.CurrentBreach</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <div class="panel">
+    <p class="secttl">Why are you changing it</p>
+    <div class="field">
+      <label for="reasonCode">Reason</label>
+      <select id="reasonCode" name="reasonCode" required>
+        <option value="">Choose one…</option>
+        @foreach (var (code, label) in Keel.Api.Pages.CorrectModel.Reasons)
+        {
+          <option value="@code">@label</option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="reasonText">What happened</label>
+      <textarea id="reasonText" name="reasonText" required
+                placeholder="Say what was wrong and how you know."></textarea>
+      <p class="hint">
+        The code can be counted; the note explains. Both are required, because
+        "corrected" on its own is not a reason.
+      </p>
+    </div>
+    <div class="row">
+      <div class="shrink"><button type="submit">Save the correction</button></div>
+      <div class="shrink"><a class="btn ghost" href="/entry/@Model.EntryId">Cancel</a></div>
+    </div>
+  </div>
+</form>

@@ -1,0 +1,96 @@
+@page "/setup/users"
+@model Keel.Api.Pages.Setup.UsersModel
+@{
+    ViewData["Title"] = "People — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("People", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>People</h1>
+    <p class="subtitle">Who can sign in, and what each of them may do.</p>
+  </div>
+  <div class="actions">
+    @if (Model.ShowInactive)
+    {
+      <a class="btn ghost" href="/setup/users">Hide deactivated</a>
+    }
+    else
+    {
+      <a class="btn ghost" href="/setup/users?inactive=true">Show deactivated</a>
+    }
+    <a class="btn" href="/setup/users/new">Add a person</a>
+  </div>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Username</th><th>Roles</th><th class="tight">Can sign</th>
+          <th class="tight">Last signed in</th><th></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var u in Model.Rows)
+    {
+      var canSign = u.HasPassword && u.IdentityVerified && u.PolicyAccepted;
+      <tr class="@(u.Status == "DEACTIVATED" ? "gone" : "")">
+        <td><a href="/setup/users/@u.Id">@u.PrintedName</a>
+            @if (u.Email is not null) { <br /><span class="muted small">@u.Email</span> }
+        </td>
+        <td class="mono">@u.Username</td>
+        <td class="small">@(u.Roles.Length == 0 ? "—" : u.Roles)</td>
+        <td class="tight">
+          @if (canSign)
+          {
+            <span class="chip none">yes</span>
+          }
+          else
+          {
+            <span class="chip alert">not yet</span>
+            <br />
+            <span class="muted small">
+              @{
+                var missing = new List<string>();
+                if (!u.HasPassword) { missing.Add("no password"); }
+                if (!u.IdentityVerified) { missing.Add("identity not verified"); }
+                if (!u.PolicyAccepted) { missing.Add("policy not accepted"); }
+              }
+              @string.Join(", ", missing)
+            </span>
+          }
+        </td>
+        <td class="tight mono small muted">
+          @(u.LastSignIn?.ToString("dd MMM yyyy HH:mm") ?? "never")
+        </td>
+        <td class="tight">
+          @if (u.Locked) { <span class="chip spec">locked</span> }
+          @if (u.Status != "ACTIVE") { <span class="chip muted">@u.Status.ToLowerInvariant()</span> }
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="6" class="empty">Nobody yet.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="secttl">Two rules you cannot switch off</p>
+  <p style="margin:0 0 12px">
+    <strong>A username is never reused.</strong> People are deactivated, not
+    deleted, and every username that has ever existed stays reserved. No
+    administrator can free one up — there is no button because there is no
+    mechanism. 21 CFR 11.100(a) exists so that a signature from 2027 can still
+    be attributed to exactly one person in 2037.
+  </p>
+  <p style="margin:0">
+    <strong>Identity is verified before anyone can sign.</strong> Somebody has
+    to record that they checked who this person is, and that record carries
+    their own name — 11.100(b). Until then the account can be created and
+    granted roles, but it cannot sign anything.
+  </p>
+</div>

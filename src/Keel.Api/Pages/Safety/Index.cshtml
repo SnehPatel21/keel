@@ -1,0 +1,85 @@
+@page "/safety"
+@model Keel.Api.Pages.Safety.IndexModel
+@{
+    ViewData["Title"] = "Process safety — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Process safety", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Process safety</h1>
+    <p class="subtitle">
+      The four registers a shift handover checks before it will let anyone sign.
+    </p>
+  </div>
+</div>
+
+<div class="grid two">
+  <a class="card" href="/safety/overrides">
+    <span class="ct @(Model.OverridesOverdue > 0 ? "bad" : "")">@Model.OverridesActive</span>
+    <span class="ttl">Overrides and bypasses</span>
+    <span class="dsc">
+      Every protection that is currently defeated, who authorised it, what is
+      compensating for it, and when it expires.
+      @if (Model.OverridesOverdue > 0)
+      {
+        <strong>@Model.OverridesOverdue past expiry and still in place.</strong>
+      }
+    </span>
+  </a>
+
+  <a class="card" href="/safety/proof-tests">
+    <span class="ct @(Model.ProofTestsOverdue > 0 ? "bad" : "")">@Model.ProofTestsOverdue</span>
+    <span class="ttl">Proof tests overdue</span>
+    <span class="dsc">
+      IEC 61511 cl.16.3. @Model.ProofTestsDue more due within 30 days.
+      @if (Model.Impaired > 0)
+      {
+        <strong>@Model.Impaired safety function(s) impaired with nothing
+        compensating.</strong>
+      }
+    </span>
+  </a>
+
+  <a class="card" href="/safety/deviations">
+    <span class="ct @(Model.DeviationsCritical > 0 ? "bad" : "")">@Model.DeviationsOpen</span>
+    <span class="ttl">Open deviations</span>
+    <span class="dsc">
+      Excursions and abnormal conditions being investigated.
+      @if (Model.DeviationsCritical > 0)
+      {
+        <strong>@Model.DeviationsCritical critical.</strong>
+      }
+    </span>
+  </a>
+
+  <a class="card" href="/safety/inspections">
+    <span class="ct @(Model.AssetsBlocked > 0 ? "bad" : "")">@Model.DeficienciesOpen</span>
+    <span class="ttl">Mechanical integrity</span>
+    <span class="dsc">
+      Inspection records and uncorrected deficiencies — OSHA PSM
+      1910.119(j).
+      @if (Model.AssetsBlocked > 0)
+      {
+        <strong>@Model.AssetsBlocked piece(s) of equipment blocked from
+        use.</strong>
+      }
+    </span>
+  </a>
+</div>
+
+<div class="panel">
+  <p class="secttl">Why these four are together</p>
+  <p style="margin:0 0 12px">
+    They are the questions a process-safety manager is asked after an
+    incident, and the ones nobody can answer from a paper logbook: what
+    protection was bypassed at the time, when was that device last proof
+    tested, what was already known to be wrong with the equipment, and what
+    else had gone abnormal that week.
+  </p>
+  <p class="hint" style="margin:0">
+    Keel keeps them as registers rather than as notes, so a shift handover can
+    refuse to complete while one of them is in a state that should stop work —
+    which is the difference between recording a hazard and controlling one.
+  </p>
+</div>

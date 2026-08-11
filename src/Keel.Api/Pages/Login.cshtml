@@ -1,0 +1,56 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in — Keel";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/keel.css" />
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('keel-theme');
+                if (t) document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { }
+        })();
+    </script>
+</head>
+<body>
+<div class="signin">
+  <div class="card">
+    <p class="mark">Keel</p>
+    <p class="sub">Operations logbook</p>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="flash error">@Model.Error</div>
+    }
+
+    <form method="post">
+      <input type="hidden" name="next" value="@Model.Next" />
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username"
+               value="@Model.Username" required autofocus />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required />
+      </div>
+      <button type="submit">Sign in</button>
+    </form>
+
+    <p class="hint" style="margin-top:18px">
+      Your password is also the second component of your electronic signature.
+      Signing a record re-enters it.
+    </p>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,122 @@
+@page "/setup/templates"
+@model Keel.Api.Pages.Setup.TemplatesModel
+@{
+    ViewData["Title"] = "Rounds and forms — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Rounds", null) };
+
+    string Chip(string status) => status switch
+    {
+        "EFFECTIVE" => "none",
+        "DRAFT" => "muted",
+        "IN_REVIEW" or "APPROVED" => "alert",
+        _ => "muted",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Rounds and forms</h1>
+    <p class="subtitle">Every version of every round, and which one is in force.</p>
+  </div>
+</div>
+
+@foreach (var t in Model.Templates)
+{
+  <div class="panel">
+    <div class="pagehead" style="margin-bottom:14px">
+      <div>
+        <p class="eyebrow" style="margin:0">@t.Code @if (t.Category is not null) { <text>· @t.Category</text> }</p>
+        <h2 style="margin:2px 0 0"><a href="/setup/templates/@t.Id">@t.Name</a></h2>
+      </div>
+      <div class="actions">
+        <a class="btn ghost" href="/setup/templates/@t.Id">Open</a>
+      </div>
+    </div>
+
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th class="tight">Version</th><th>State</th><th class="tight num">Sections</th>
+            <th class="tight num">Parameters</th><th class="tight num">Records</th>
+            <th>In force</th><th>Published by</th></tr>
+      </thead>
+      <tbody>
+      @foreach (var v in t.Versions)
+      {
+        <tr>
+          <td class="mono">v@(v.Number)</td>
+          <td><span class="chip @Chip(v.Status)">@v.Status.Replace('_', ' ').ToLowerInvariant()</span></td>
+          <td class="num">@v.Sections</td>
+          <td class="num">@v.Parameters</td>
+          <td class="num">@v.Entries</td>
+          <td class="mono muted small">@v.Period</td>
+          <td class="small">
+            @v.ApprovedBy
+            @if (v.ApprovedAt is { } at)
+            {
+              <br /><span class="muted mono">@at.ToString("yyyy-MM-dd")</span>
+            }
+          </td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    </div>
+  </div>
+}
+
+@if (Model.Templates.Count == 0)
+{
+  <div class="panel"><p class="empty">No rounds set up yet.</p></div>
+}
+
+<div class="panel">
+  <p class="secttl">Add a round</p>
+  <form method="post" asp-page-handler="Create">
+    <div class="row">
+      <div class="field" style="margin:0;max-width:260px">
+        <label for="code">Code</label>
+        <input id="code" name="code" type="text" required placeholder="boiler-hourly-round" />
+      </div>
+      <div class="field" style="margin:0">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required
+               placeholder="Boiler House — Hourly Round" />
+      </div>
+      <div class="field" style="margin:0;max-width:200px">
+        <label for="category">Category</label>
+        <input id="category" name="category" type="text" placeholder="Operations" />
+      </div>
+      <div class="shrink" style="padding-bottom:2px"><button type="submit">Create</button></div>
+    </div>
+    <p class="hint">
+      This creates the round. Its content lives in versions, which you build
+      next.
+    </p>
+  </form>
+</div>
+
+<div class="panel">
+  <p class="secttl">How a change to a round works</p>
+  <p style="margin:0 0 12px">
+    A version that is in force cannot be edited — the database refuses it. A
+    reading taken in March has to render with March's labels, units and limits
+    for as long as the record is kept, and that is only true if the version it
+    was captured against never changes.
+  </p>
+  <p style="margin:0 0 12px">
+    So a change is a <strong>new version</strong>, and a new version comes into
+    force only when somebody <em>other than its author</em> signs it. That
+    two-person rule is a constraint on the table, not a habit — a screen cannot
+    talk its way around it, and neither can the command line.
+  </p>
+  <p class="hint" style="margin:0">
+    Open a round to build a version here, or do the same from the config
+    repository: <span class="mono">keel diff</span> shows what would change,
+    <span class="mono">keel plan</span> shows what it would break,
+    <span class="mono">keel apply</span> lands it as a draft, and
+    <span class="mono">keel promote</span> publishes it with a distinct
+    approver. Both paths go through the same states and the same constraints —
+    neither can shorten the route.
+  </p>
+</div>

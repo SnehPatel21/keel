@@ -1,0 +1,26 @@
+# Everything the build does not need. A smaller context is a faster build and,
+# more importantly, keeps things off the image that have no business being on a
+# customer's server — .env files, keys, the dev database, the Flutter build
+# output.
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+**/node_modules/
+**/.dart_tool/
+**/build/
+dart/
+docs/
+evals/
+report/
+spec/tools/
+.git/
+.github/
+*.md
+!README.md
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pfx
+**/*.key
+**/*.pem

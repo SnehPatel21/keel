@@ -1,0 +1,299 @@
+@page "/setup/templates/{id:guid}"
+@model Keel.Api.Pages.Setup.TemplateEditModel
+@{
+    ViewData["Title"] = Model.TemplateName + " — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Setup", "/setup"), ("Rounds", "/setup/templates"), (Model.TemplateName, null),
+    };
+
+    string StatusChip(string s) => s switch
+    {
+        "EFFECTIVE" => "none",
+        "IN_REVIEW" => "alert",
+        "APPROVED" => "accent",
+        "DRAFT" => "muted",
+        _ => "muted",
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@Model.TemplateName</h1>
+    <p class="subtitle">
+      <span class="mono">@Model.TemplateCode</span>
+      @if (Model.Category is not null) { <text>· @Model.Category</text> }
+      @if (Model.VersionId is not null)
+      {
+        <text>· v@(Model.VersionNumber)</text>
+        <span class="chip @StatusChip(Model.VersionStatus)">
+          @Model.VersionStatus.Replace('_', ' ').ToLowerInvariant()</span>
+      }
+    </p>
+  </div>
+</div>
+
+@* ------------------------------------------------------------- versions *@
+<div class="panel flush">
+  <div class="panelhead"><p class="eyebrow">Versions</p></div>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th class="tight">Version</th><th>State</th><th class="num tight">Records</th>
+          <th>In force</th><th>Published by</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var v in Model.Versions)
+    {
+      <tr class="@(v.Id == Model.VersionId ? "" : "")">
+        <td class="mono">
+          <a href="/setup/templates/@Model.TemplateId?version=@v.Id">v@(v.Number)</a>
+          @if (v.Id == Model.VersionId) { <span class="muted small">· shown below</span> }
+        </td>
+        <td><span class="chip @StatusChip(v.Status)">@v.Status.Replace('_',' ').ToLowerInvariant()</span></td>
+        <td class="num">@v.Entries</td>
+        <td class="mono muted small">@v.Period</td>
+        <td class="small">@v.ApprovedBy</td>
+      </tr>
+    }
+    </tbody>
+  </table>
+  </div>
+
+  @if (!Model.Versions.Any(v => v.Status is "DRAFT" or "IN_REVIEW"))
+  {
+    <div style="padding:16px 20px;border-top:1px solid var(--rule-soft)">
+      <form method="post" asp-page-handler="NewVersion">
+        <input type="hidden" name="id" value="@Model.TemplateId" />
+        <div class="row">
+          <div class="field" style="margin:0">
+            <label for="reason">Why are you changing this round?</label>
+            <input id="reason" name="reason" type="text" required
+                   placeholder="Tighten the O2 action limit after the January review — CR-2214" />
+          </div>
+          <div class="shrink" style="padding-bottom:2px">
+            <button type="submit">Start a new version</button>
+          </div>
+        </div>
+        <p class="hint">
+          It copies whatever is in force so you are editing, not retyping. The
+          copy is a draft: nothing changes for anybody until it is published.
+        </p>
+      </form>
+    </div>
+  }
+</div>
+
+@if (Model.VersionId is null)
+{
+  <div class="panel"><p class="empty">This round has no versions yet.</p></div>
+  return;
+}
+
+@if (Model.Frozen)
+{
+  <div class="panel">
+    <p class="secttl">This version is in force and cannot be edited</p>
+    <p style="margin:0">
+      A reading captured against v@(Model.VersionNumber) has to render with
+      v@(Model.VersionNumber)'s labels, units and limits for as long as the
+      record is kept — so the database refuses any change to it. Start a new
+      version above; it copies this one.
+    </p>
+    @if (Model.ChangeReason is not null)
+    {
+      <p class="hint">Created because: @Model.ChangeReason</p>
+    }
+  </div>
+}
+else
+{
+  <div class="panel">
+    <p class="secttl">Draft v@(Model.VersionNumber)</p>
+    <p style="margin:0">
+      Written by @Model.CreatedBy.
+      @if (Model.ChangeReason is not null) { <text>Because: @Model.ChangeReason</text> }
+    </p>
+    <p class="hint">
+      Edit it as freely as you like. Nothing here affects a single record until
+      somebody <em>other than @Model.CreatedBy</em> approves and publishes it.
+    </p>
+  </div>
+}
+
+@* ------------------------------------------------------------- sections *@
+@foreach (var sec in Model.Sections)
+{
+  <div class="panel flush">
+    <div class="panelhead" style="display:flex;justify-content:space-between;align-items:center">
+      <p class="eyebrow" style="margin:0">@sec.Title <span class="mono">· @sec.Code</span></p>
+      @if (!Model.Frozen)
+      {
+        <form method="post" asp-page-handler="RemoveSection" style="margin:0">
+          <input type="hidden" name="id" value="@Model.TemplateId" />
+          <input type="hidden" name="version" value="@Model.VersionId" />
+          <input type="hidden" name="sectionId" value="@sec.Id" />
+          <button class="ghost small" type="submit">Remove section</button>
+        </form>
+      }
+    </div>
+
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th class="tight">#</th><th>Parameter</th><th class="tight">Type</th>
+            <th class="tight">Unit</th><th class="tight">Required</th>
+            <th>Help shown to the operator</th><th class="tight"></th></tr>
+      </thead>
+      <tbody>
+      @foreach (var p in sec.Parameters)
+      {
+        <tr>
+          <td class="num muted">@p.Ordinal</td>
+          <td><strong>@p.Name</strong><br /><span class="mono muted small">@p.Code</span></td>
+          <td class="tight muted small">@p.DataType.Replace('_',' ').ToLowerInvariant()</td>
+          <td class="tight mono">@p.Uom</td>
+          <td class="tight">@(p.Required ? "yes" : "optional")</td>
+          <td class="small muted">@p.HelpText</td>
+          <td class="tight">
+            @if (!Model.Frozen)
+            {
+              <form method="post" asp-page-handler="RemoveParameter" style="margin:0">
+                <input type="hidden" name="id" value="@Model.TemplateId" />
+                <input type="hidden" name="version" value="@Model.VersionId" />
+                <input type="hidden" name="tpId" value="@p.Id" />
+                <button class="ghost small" type="submit">Remove</button>
+              </form>
+            }
+          </td>
+        </tr>
+      }
+      @if (sec.Parameters.Count == 0)
+      {
+        <tr><td colspan="7" class="empty">Nothing in this section yet.</td></tr>
+      }
+      </tbody>
+    </table>
+    </div>
+
+    @if (!Model.Frozen)
+    {
+      <div style="padding:14px 20px;border-top:1px solid var(--rule-soft)">
+        <form method="post" asp-page-handler="AddParameter">
+          <input type="hidden" name="id" value="@Model.TemplateId" />
+          <input type="hidden" name="version" value="@Model.VersionId" />
+          <input type="hidden" name="sectionId" value="@sec.Id" />
+          <div class="row">
+            <div class="field" style="margin:0">
+              <label>Add a parameter</label>
+              <select name="parameterDefId" required>
+                <option value="">Choose…</option>
+                @foreach (var c in Model.AvailableParameters)
+                {
+                  <option value="@c.Id">@c.Code — @c.Name</option>
+                }
+              </select>
+            </div>
+            <div class="field" style="margin:0">
+              <label>Help text</label>
+              <input name="helpText" type="text"
+                     placeholder="The sentence a new operator needs at 3am" />
+            </div>
+            <div class="shrink" style="align-self:center;padding-top:12px">
+              <label class="check" style="margin:0">
+                <input type="checkbox" name="required" checked />
+                <span><b>Required</b></span>
+              </label>
+            </div>
+            <div class="shrink" style="padding-bottom:2px">
+              <button class="ghost" type="submit">Add</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    }
+  </div>
+}
+
+@if (!Model.Frozen)
+{
+  <div class="panel">
+    <p class="secttl">Add a section</p>
+    <form method="post" asp-page-handler="AddSection">
+      <input type="hidden" name="id" value="@Model.TemplateId" />
+      <input type="hidden" name="version" value="@Model.VersionId" />
+      <div class="row">
+        <div class="field" style="margin:0;max-width:220px">
+          <label for="code">Code</label>
+          <input id="code" name="code" type="text" required placeholder="steam" />
+        </div>
+        <div class="field" style="margin:0">
+          <label for="title">Heading the operator sees</label>
+          <input id="title" name="title" type="text" required placeholder="Steam and water" />
+        </div>
+        <div class="shrink" style="padding-bottom:2px"><button type="submit">Add section</button></div>
+      </div>
+    </form>
+  </div>
+}
+
+@* -------------------------------------------------------------- workflow *@
+@if (Model.VersionStatus == "DRAFT")
+{
+  <div class="panel">
+    <p class="secttl">Submit for review</p>
+    <form method="post" asp-page-handler="Submit">
+      <input type="hidden" name="id" value="@Model.TemplateId" />
+      <input type="hidden" name="version" value="@Model.VersionId" />
+      <button type="submit">Submit v@(Model.VersionNumber) for review</button>
+      <p class="hint">
+        It stops being editable and waits for somebody else. You will not be
+        able to approve it yourself — that is a constraint on the table, not a
+        rule this page is choosing to apply.
+      </p>
+    </form>
+  </div>
+}
+else if (Model.VersionStatus == "IN_REVIEW")
+{
+  <div class="panel">
+    <p class="secttl">Waiting for review</p>
+    @if (Model.CanApprove)
+    {
+      <form method="post" asp-page-handler="Publish">
+        <input type="hidden" name="id" value="@Model.TemplateId" />
+        <input type="hidden" name="version" value="@Model.VersionId" />
+        <div class="row">
+          <div class="field" style="margin:0;max-width:280px">
+            <label for="password">Your password</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" required />
+          </div>
+          <div class="shrink" style="padding-bottom:2px">
+            <button type="submit">Approve and put v@(Model.VersionNumber) in force</button>
+          </div>
+        </div>
+        <p class="hint">
+          The version currently in force closes at exactly the instant this one
+          opens — adjacent, never overlapping, and never a gap in which no
+          version applied. Records already captured are untouched and keep
+          rendering against the version they were taken under.
+        </p>
+      </form>
+    }
+    else if (Model.IsAuthor)
+    {
+      <p style="margin:0">
+        You wrote v@(Model.VersionNumber), so you cannot approve it. A version
+        approved by its own author is not a review — 21 CFR 11.10(k) is about
+        change control, and control by one person is not control.
+      </p>
+    }
+    else
+    {
+      <p style="margin:0">
+        Waiting for somebody with <span class="mono">template.approve</span>.
+      </p>
+    }
+  </div>
+}

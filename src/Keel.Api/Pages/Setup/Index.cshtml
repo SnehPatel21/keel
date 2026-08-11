@@ -1,0 +1,104 @@
+@page "/setup"
+@model Keel.Api.Pages.Setup.IndexModel
+@{
+    ViewData["Title"] = "Plant setup — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Plant setup</h1>
+    <p class="subtitle">
+      What the plant is made of, what it records, and the rounds that record it.
+    </p>
+  </div>
+</div>
+
+<div class="grid two">
+  <a class="card" href="/setup/assets">
+    <span class="ct">@Model.Assets</span>
+    <span class="ttl">Equipment</span>
+    <span class="dsc">
+      One tree, from site down to individual units. Levels may be skipped —
+      not every plant has a work centre between an area and a pump.
+    </span>
+  </a>
+
+  <a class="card" href="/setup/parameters">
+    <span class="ct">@Model.Parameters</span>
+    <span class="ttl">Parameters and limits</span>
+    <span class="dsc">
+      Everything that gets recorded, with three limit tiers: alert to watch a
+      trend, action to require a documented response, spec to raise a
+      deviation.
+    </span>
+  </a>
+
+  <a class="card" href="/setup/units">
+    <span class="ct">@Model.Units</span>
+    <span class="ttl">Units of measure</span>
+    <span class="dsc">
+      With their conversion to SI, so bar can be reported as psi and a limit
+      set in one unit can be checked against readings in another.
+    </span>
+  </a>
+
+  <a class="card" href="/setup/lists">
+    <span class="ct">@Model.Lists</span>
+    <span class="ttl">Pick lists</span>
+    <span class="dsc">
+      The fixed choices on a form. An option can be marked as raising a
+      deviation by itself — "Fail" usually is.
+    </span>
+  </a>
+
+  <a class="card" href="/setup/templates">
+    <span class="ct">@Model.Templates</span>
+    <span class="ttl">Rounds and forms</span>
+    <span class="dsc">
+      @Model.TemplatesInForce in force right now. A version already in use is
+      never edited; a change becomes a new version and needs a second person
+      to publish it.
+    </span>
+  </a>
+</div>
+
+<h2>People and devices</h2>
+<div class="grid two">
+  @if (Model.Can("console.users"))
+  {
+    <a class="card" href="/setup/users">
+      <span class="ct">@Model.People</span>
+      <span class="ttl">People</span>
+      <span class="dsc">
+        Who can sign in and what each of them may do. Usernames are never
+        reused, and nobody can sign until their identity has been verified by
+        somebody else.
+      </span>
+    </a>
+  }
+
+  @if (Model.Can("console.roles"))
+  {
+    <a class="card" href="/setup/roles">
+      <span class="ct">@Model.Roles</span>
+      <span class="ttl">Roles</span>
+      <span class="dsc">
+        Permissions are granted to roles and roles to people, never directly —
+        so "who can approve a record" is answerable from this list.
+      </span>
+    </a>
+  }
+
+  @if (Model.Can("console.devices"))
+  {
+    <a class="card" href="/setup/devices">
+      <span class="ct">@Model.Devices</span>
+      <span class="ttl">Devices</span>
+      <span class="dsc">
+        Tablets and phones that record rounds away from a desk. A token is
+        shown once and stored only as a hash.
+      </span>
+    </a>
+  }
+</div>

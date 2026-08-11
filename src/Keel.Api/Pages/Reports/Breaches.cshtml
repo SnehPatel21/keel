@@ -1,0 +1,128 @@
+@page "/reports/breaches"
+@model Keel.Api.Pages.Reports.BreachesModel
+@{
+    ViewData["Title"] = "Readings outside limits — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Reports", "/reports"), ("Outside limits", null),
+    };
+    string Sev(string level) => level switch {
+        "SPEC" => "spec", "ACTION" => "action", "ALERT" => "alert", _ => "none" };
+
+    // The current scope travels with every export link, so a downloaded file
+    // is the report on screen and not the unfiltered one.
+    var qs = $"from={Model.From:yyyy-MM-dd}&to={Model.To.AddDays(-1):yyyy-MM-dd}" +
+             (Model.AssetId is { } a ? $"&asset={a}" : "") +
+             (Model.TemplateId is { } t ? $"&template={t}" : "") +
+             (Model.Level.Length > 0 ? $"&level={Model.Level}" : "");
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Readings outside limits</h1>
+    <p class="subtitle">@Model.TenantName · @Model.ScopeLine</p>
+  </div>
+  <div class="actions no-print">
+    <a class="btn ghost" href="/reports/breaches?@qs&amp;format=xlsx">Excel</a>
+    <a class="btn ghost" href="/reports/breaches?@qs&amp;format=csv">CSV</a>
+    <a class="btn" href="#" onclick="window.print();return false;">Print / PDF</a>
+  </div>
+</div>
+
+<div class="panel no-print">
+  <form method="get">
+    <div class="row">
+      <div>
+        <label for="from">From</label>
+        <input id="from" name="from" type="date" value="@Model.From.ToString("yyyy-MM-dd")" />
+      </div>
+      <div>
+        <label for="to">To</label>
+        <input id="to" name="to" type="date" value="@Model.To.AddDays(-1).ToString("yyyy-MM-dd")" />
+      </div>
+      <div>
+        <label for="asset">Equipment</label>
+        <select id="asset" name="asset">
+          <option value="">All equipment</option>
+          @foreach (var c in Model.Assets)
+          {
+            <option value="@c.Id" selected="@(Model.AssetId == c.Id)">@c.Code — @c.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="template">Round</label>
+        <select id="template" name="template">
+          <option value="">All rounds</option>
+          @foreach (var c in Model.Templates)
+          {
+            <option value="@c.Id" selected="@(Model.TemplateId == c.Id)">@c.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="level">Severity</label>
+        <select id="level" name="level">
+          <option value="">Any</option>
+          <option value="ALERT" selected="@(Model.Level == "ALERT")">Alert only</option>
+          <option value="ACTION" selected="@(Model.Level == "ACTION")">Action only</option>
+          <option value="SPEC" selected="@(Model.Level == "SPEC")">Out of spec only</option>
+        </select>
+      </div>
+      <div class="shrink"><button type="submit">Run</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="grid four" style="margin-bottom:20px">
+  <div class="tile sev-alert"><span class="n">@Model.Alerts</span><span class="l">Alert</span></div>
+  <div class="tile sev-action"><span class="n">@Model.Actions</span><span class="l">Action</span></div>
+  <div class="tile sev-spec"><span class="n">@Model.Specs</span><span class="l">Out of spec</span></div>
+  <div class="tile"><span class="n">@Model.Rows.Count</span><span class="l">Readings</span></div>
+</div>
+
+@if (Model.Truncated)
+{
+  <div class="flash error">
+    This is the first @Keel.Api.Pages.Reports.BreachesModel.Cap readings only —
+    there are more. Narrow the dates, or pick one piece of equipment, so the
+    report says everything it claims to.
+  </div>
+}
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th class="tight">Observed (UTC)</th><th>Equipment</th><th>Parameter</th>
+          <th class="num tight">Value</th><th>Result</th><th>Recorded by</th><th>State</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var r in Model.Rows)
+    {
+      <tr>
+        <td class="tight mono small">@r.ObservedAt.ToString("dd MMM yyyy HH:mm")</td>
+        <td class="mono">@r.Asset</td>
+        <td><a href="/entry/@r.EntryId">@r.Parameter</a></td>
+        <td class="num mono">@r.Value <span class="muted">@r.Uom</span></td>
+        <td><span class="chip @Sev(r.Level)">@r.Level</span></td>
+        <td>@r.EnteredBy</td>
+        <td class="muted small">@r.Status</td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="7" class="empty">
+        Nothing breached a limit in this period. That is the good answer.
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<p class="print-foot">
+  Keel · @Model.TenantName · @Model.ScopeLine ·
+  generated @Model.GeneratedAt.ToString("dd MMM yyyy HH:mm") UTC ·
+  values are classified against the limits in force when each reading was taken.
+</p>

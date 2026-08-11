@@ -450,6 +450,89 @@ acceptance criteria for offline sync; all nine rows are green.
 | A NULL proposed limit means "leave this tier alone", not "remove it" | An engineer proposing one threshold means the others stay. Making the common case remove limits would be dangerous. |
 | The shift is resolved by covering the instant on the smallest asset scope, not from a column on the entry | `log_entry` carries no shift id, and that is right: an entry belongs to a *moment*, and which shift that moment fell in is a property of the schedule. Shifts are scoped to a site or area and readings to a unit beneath it, so the join is over the asset tree with the most specific scope winning. |
 
+## 2026-08-10 — The web console (build-order item 17)
+
+Scope changed on request: live plant data deferred, manual capture and
+reporting brought forward, because a client is waiting for a demo.
+
+| Decision | Public source / reason |
+|---|---|
+| Server-rendered Razor Pages inside the existing `Keel.Api`, not a separate SPA | One `dotnet run` produces the sync API and the console together, so on-premise ships one artifact instead of two and there is no npm toolchain in the customer's change-control process. The plan's Angular front end remains the right answer when a designer surface exists; it is not the right answer for the first demo. |
+| Password hashing is PBKDF2-HMAC-SHA256, 600 000 iterations, 16-byte salt, 32-byte output | OWASP Password Storage Cheat Sheet gives 600 000 as the PBKDF2-SHA256 floor. https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html — Argon2id would be preferable but has no in-box .NET implementation, and a hand-rolled or unvetted dependency in the credential path is the worse trade. The stored format carries its own iteration count, so raising the floor later rehashes on next sign-in rather than requiring a migration. |
+| The same failure text for an unknown username, a wrong password and a locked account | Distinguishing them is a username oracle, and a plant's usernames are its staff list. The distinction is recorded in the audit trail, where it belongs, not returned to the browser. |
+| Signing re-asks for the password by default | 21 CFR 11.200(a)(1) requires both identification components on a signature; single-component is permitted only for subsequent signings **during a single continuous period of controlled system access**. Defaulting to the exception would be the wrong way round. |
+| A refused signature **commits** | The refusal writes a `SIGN_DENIED` audit row. Rolling back would destroy the record that somebody attempted an unauthorised signature, which is exactly what 11.300(d) requires be captured and reported. |
+| `/config` is read-only | A `template_version` in force is never edited, and publishing requires a signature from someone other than the author — a database constraint, not a convention. Building that flow properly is more than a list screen, and a Save button that failed would be worse than no Save button. Changes go through `keel apply` / `keel promote`. |
+| Reports stream CSV rather than buffering | A month of a busy plant is hundreds of thousands of rows; building that in memory to hand to a browser is how a report takes a server down. |
+| CSV fields beginning `= + - @` are prefixed with an apostrophe | CSV formula injection: a parameter named `=cmd\|...` is remote code execution waiting for someone to click "enable content". https://owasp.org/www-community/attacks/CSV_Injection |
+| The printable record is HTML and CSS, printed from the browser | The plan's Gotenberg track needs Docker, which is not available here. HTML satisfies 11.10(b)'s "human readable form", needs nothing installed to open, and — the actual differentiator — is a file the customer can edit, unlike an RDL. |
+
+### Three defects the console end-to-end found, and one it did not
+
+| Finding | Detail |
+|---|---|
+| **`VerifyPasswordAsync` refused every correct password.** It ran `select password_hash from keel.app_user where id = @id` on a pooled connection with no `app.tenant_id`, so row-level security returned no rows, the hash came back null, and every signature was refused. Sign-in worked because it goes through `keel.lookup_user_for_login`, which is `SECURITY DEFINER`. | The class comment already warned that two verification paths could drift. They had. Fixed by requiring the tenant and setting it `LOCAL` inside a transaction — which also makes verifying a user id from another tenant impossible rather than merely unlikely. |
+| **Sign out returned 400 for every real user.** `<form method="post" action="/login?handler=SignOut">` — the ASP.NET form tag helper only writes the hidden antiforgery token when it is driving the form, and a bare `action=` attribute means it is not. | Fixed with `asp-page` / `asp-page-handler`. Found only because the harness posts forms the way a browser does, with tokens read from the rendered page rather than the check disabled. |
+| **`open_session` and `close_session` wrote to an audited table with no actor.** Same circular dependency as `device_token` in 0026: `keel.audit_capture()` refuses a write it cannot attribute, and authentication necessarily runs before the actor is known. | Resolved by noticing where the actor *does* exist. By the time a session is opened the person is identified, so the context is set and the write is audited normally. The one place there genuinely is no actor — a failed login against a username that may not exist — is exempted in migration 0030, and only for the two rate-limiting columns, expressed as a whole-row comparison with those keys subtracted so a newly added column is audited by default. |
+| **`LOGIN` was not an allowed audit action** while `LOGIN_FAILED` was. | Migration 0031. A trail of nothing but failures cannot answer "who was logged in when this happened", which 21 CFR 11.10(d) and Annex 11 cl.12 both need. The check constraint caught it at the point of writing, which is the argument for enumerating actions rather than accepting free text. |
+| **The harness itself reported 21 passes while nothing was being signed.** Assertions searched the page for "Performed By" and the signer's name; the meaning dropdown lists every meaning on offer and the topbar prints the signed-in user's name on every page. The page chrome was satisfying them. | Now it counts rendered `<div class="sig">` blocks and audit table rows, runs under `$ErrorActionPreference = 'Stop'`, and refuses to report success unless all 21 checks executed. The lesson generalises: **an assertion the page chrome can satisfy is not an assertion**, and a harness that can pass by doing nothing is worse than no harness. |
+| **`demo.ps1` had never worked.** `do \$\$ ... end \$\$;` inside a PowerShell double-quoted here-string: the backslash is not an escape character in PowerShell, so psql received `\$` and reported "invalid command". | Fixed with backtick escaping. It went unnoticed because the script's error path discarded psql's stderr and threw `seeding failed:` with nothing after the colon. Both are fixed; the second is why the first survived. |
+
+## 2026-08-11 — The console redesign, and plant setup
+
+Prompted by a blunt and accurate piece of feedback: 51 database tables, 11 web
+pages, 2 mobile screens. A strong engine and almost no car. Recorded here
+because the sequencing mistake is worth remembering — building bottom-up in the
+plan's order meant items 1–16 were all infrastructure, and the console arrived
+in one push at the end. For a product that has to be shown to somebody, that is
+the wrong order to build in.
+
+| Decision | Reason |
+|---|---|
+| **Light by default, and not by asking the operating system** | It followed `prefers-color-scheme`, so a plant whose IT standard image ships dark saw a dark logbook in a meeting with their quality manager. Dark is now an explicit choice stored on the root element; nothing else switches it. |
+| Petrol teal as the accent, not the indigo-to-violet default | It is a marine and industrial colour, and it leaves the entire warm half of the spectrum free for severity — the one thing on screen that must never be confused with branding. |
+| Sidebar grouped by **job**, not by table | Operations, Reports, Setup. An operator records, a supervisor checks and signs, an engineer configures. Three jobs, three groups. |
+| *Capture → Record a reading; Review → Sign off; Configuration → Plant setup* | The old labels were the developer's vocabulary. "What would a client do with Capture" was a fair question with no good answer. |
+| A demo template with **three sections, eleven parameters, five data types** | The single-numeric-field demo taught anyone who saw it that the product does one thing. The form renderer was fine; the data was threadbare, and only one of those is a defence. |
+| Booleans and short pick lists render as side-by-side choices, not dropdowns | On a tablet in a gloved hand a menu is three interactions and a row of buttons is one; and pass/fail read together is clearer than pass/fail read one at a time. |
+| The "I could not take this reading" box folds away | Eleven always-visible "why not" boxes make a form look like it expects to be failed. `<details>` keeps it one click away with no script, and opens itself when a reason already exists. |
+| Capture and correction share **one** field loader and renderer (`TemplateForm`, `_Field.cshtml`) | They had separate implementations, and a parameter type that rendered on one and not the other was a bug waiting for a customer to find. |
+| Equipment and parameters are **deactivated, never deleted** | Records point at them for as long as the records are kept, which for a regulated plant is decades. Deleting orphans the history; reusing the code afterwards silently reattributes somebody else's readings. |
+| A parameter's **code** cannot be changed after creation | It is the identity that records, exports and the config repository refer to. A name changing is a rename; a code changing is a different thing wearing the same history. |
+| The parameter editor refuses an alert limit outside its action limit | A value could then be past the action limit without ever having been an alert, and the three tiers stop meaning what the screen says they mean. |
+| Editing a limit does **not** reclassify readings already taken | Each value carries the verdict it was given at the time, because a record has to say how it was judged then, not how it would be judged now. The screen says so, and points at `keel replay` for the other question. |
+| Pick-list options carry `is_deviation` | An operator selecting "Fail" starts the deviation workflow without having to remember to. That is the difference between a process that works on a quiet Tuesday and one that works at 3am. |
+| Units carry `si_factor` / `si_offset`, not just a name | It is what makes bar-to-psi reporting, cross-site comparison, and unit-mismatch detection at config time possible. Storing "bar" as a label makes all three impossible. |
+| `/setup/templates` stays read-only | A version in force is immutable and publishing needs a second person's signature — both database constraints. A builder that respected all of it is real work; a Save button that could not publish would be worse than none. The screen says why rather than hiding it. |
+
+### What the end-to-end found this time
+
+`/setup/assets/new` returned 500 on every request: `@ex` appeared only inside
+`is null` and an equality within a subquery, and Postgres could not infer its
+type — "could not determine data type of parameter $1". The add-equipment
+screen had never rendered. The suite caught it on the first run because the new
+checks create an asset and a parameter *through the browser* rather than
+asserting the list page draws. A CRUD screen that is only tested by reading is
+not tested.
+
+## 2026-08-10 — Corrections, permissions, and Excel export
+
+| Decision | Public source / reason |
+|---|---|
+| Correcting a record from the console writes a **new entry** and supersedes the old one; there is no UPDATE | 21 CFR 11.10(e): record changes "shall not obscure previously recorded information". The old value must still *be* there, not merely be described in a log. It reuses `keel.supersede_entry`, the same operation the device performs offline as `ENTRY_CORRECT`, so two people correcting the same reading are two corrections rather than a merge conflict. |
+| A correction requires **both** a reason code from a fixed list and free text | EU GMP Annex 11 cl.9 requires the reason for a change to be documented. A code can be counted — "how often are we correcting transcription errors on this round" is a question a plant should be able to answer — and free text explains. "Corrected" on its own is not a reason. |
+| Every reading is rewritten to the correcting entry, not only the changed ones | A partial record would make "what does this round say now" a question you answer by merging two rows in your head. |
+| Correcting an already-superseded record is refused | The chain would fork, and "what does this record say now" would stop having one answer. |
+| Signatures stay on the original and are **not** carried forward | They attest to what that record said. The correction starts unsigned. |
+| The correcting entry is re-classified by the database on the way in | Otherwise a correction is recorded but not evaluated. The e2e asserts 10.8 (ACTION) corrected to 10.2 comes back ALERT, and that the breach report drops the superseded row and carries the new one. |
+| `entry.correct`, `entry.review`, `console.config`, `report.run` gate their pages; the nav hides what would refuse you | 21 CFR 11.10(d) limits system access to authorised individuals. The permission is declared on the page class, not checked inside each handler — a per-handler check fails open when somebody adds a handler and forgets, this one fails closed. The 403 **names** the missing permission, so the first conversation about it is the right one. |
+| Permissions are resolved on **every request**, not stamped into the session | Revoking a role has to take effect now, not at the end of a twelve-hour shift. |
+| A hand-written OOXML writer instead of ClosedXML or EPPlus | Both build the whole workbook in memory, which is the failure mode the plan already flagged for reports. EPPlus is commercial for this use. And every dependency in an on-premise product enters the customer's change control, SBOM and CVE scanning. An `.xlsx` is a zip of five XML parts. |
+| Excel export alongside CSV | CSV loses the type: a plant in a comma-decimal locale opens one and 10,8 bar becomes one hundred and eight. A workbook removes the guess. Both come off the same rows as the page. |
+| Spreadsheet cells beginning `= + - @` are prefixed with an apostrophe, in XLSX as well as CSV | "It is a workbook, not a CSV" is not a defence against somebody clicking enable content. https://owasp.org/www-community/attacks/CSV_Injection |
+| The `.xlsx` response opts into synchronous IO explicitly | .NET's `ZipArchive` has no asynchronous write path at all — closing an entry writes its data descriptor through `Stream.Write`. Kestrel forbids sync IO by default and is right to, so the opt-in is per-response rather than the global switch that would silently cover every handler. Streaming still buys the memory bound; it does not buy asynchrony, and the comment says so. |
+| **The demo now has its own tenant** | `demo.ps1` seeded `BLR-01`, `steam_pressure` and `boiler-hourly-round` into `FIXTURE_A` — the same tenant, and the same codes, that `db/tests/0001` and `0005` insert. Running the demo made two SQL suites fail on unique-constraint violations. The collision had been latent since the demo was written and only surfaced when the PowerShell escaping bug that stopped it running was fixed. A demo plant is a different plant; separating them also exercises multi-tenancy instead of pretending fixture data and demo data are one site. |
+
 ## 2026-08-09 — AI tool layer and eval harness (build-order item 15)
 
 | Decision | Public source / reason |

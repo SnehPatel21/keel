@@ -1,0 +1,139 @@
+@page "/safety/proof-tests"
+@model Keel.Api.Pages.Safety.ProofTestsModel
+@{
+    ViewData["Title"] = "Proof tests — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Process safety", "/safety"), ("Proof tests", null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Proof tests</h1>
+    <p class="subtitle">
+      Safety instrumented functions, when each was last proved to work, and
+      when it is due again — IEC 61511 cl.16.3.
+    </p>
+  </div>
+</div>
+
+@if (Model.Impaired > 0)
+{
+  <div class="flash error">
+    @Model.Impaired safety function@(Model.Impaired == 1 ? " is" : "s are") impaired with
+    no compensating override in force. This blocks shift handover, and it should.
+  </div>
+}
+else if (Model.Overdue > 0)
+{
+  <div class="flash error">
+    @Model.Overdue proof test@(Model.Overdue == 1 ? " is" : "s are") overdue.
+  </div>
+}
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Tag</th><th>Function</th><th>Equipment</th><th class="tight">SIL</th>
+          <th class="tight">Interval</th><th class="tight">Last tested</th>
+          <th class="tight">Due</th><th class="tight"></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var p in Model.Rows)
+    {
+      <tr>
+        <td class="mono">@p.Tag</td>
+        <td>@p.Name</td>
+        <td class="mono">@p.AssetCode</td>
+        <td class="tight">@p.SilTarget</td>
+        <td class="tight muted small">@p.IntervalMonths mo</td>
+        <td class="tight small">
+          @if (p.LastTested is { } lt)
+          {
+            <span class="mono">@lt.ToString("dd MMM yyyy")</span>
+            @if (p.LastResult is not null and not "PASS")
+            {
+              <br /><span class="chip spec">@p.LastResult.ToLowerInvariant()</span>
+            }
+          }
+          else { <span class="muted">never</span> }
+        </td>
+        <td class="tight">
+          @if (p.Impaired)
+          {
+            <span class="chip spec">impaired</span>
+          }
+          else if (p.IsOverdue)
+          {
+            <span class="chip spec">@p.DaysPastDue d overdue</span>
+          }
+          else if (p.DaysUntilDue is { } d && d <= 30)
+          {
+            <span class="chip alert">in @d d</span>
+          }
+          else if (p.NextDue is { } nd)
+          {
+            <span class="mono small muted">@nd.ToString("dd MMM yyyy")</span>
+          }
+        </td>
+        <td class="tight">
+          <details class="rowform">
+            <summary>Record a test</summary>
+            <div class="rowformbody">
+              <form method="post" asp-page-handler="Record">
+                <input type="hidden" name="id" value="@p.Id" />
+                <label>Procedure tested against</label>
+                <input name="procedure" type="text" required placeholder="PT-SIF-101 rev 4" />
+
+                <label style="margin-top:8px">Result</label>
+                <select name="result">
+                  <option value="PASS">Pass — the function worked</option>
+                  <option value="PARTIAL">Partial — some elements only</option>
+                  <option value="FAIL">Fail — it did not work</option>
+                </select>
+
+                <label style="margin-top:8px">Test coverage %</label>
+                <input name="coverage" type="number" min="1" max="100" value="100" />
+
+                <label style="margin-top:8px">Findings</label>
+                <input name="findings" type="text"
+                       placeholder="Required if it did not pass" />
+
+                <label style="margin-top:8px">Your password</label>
+                <input name="password" type="password" autocomplete="current-password" />
+
+                <button type="submit" style="margin-top:8px">Record and sign</button>
+                <p class="hint">
+                  Only a <strong>pass</strong> restarts the interval. A failed
+                  test proves the function was not working — resetting the
+                  clock on it would be the opposite of what the record is for.
+                </p>
+              </form>
+            </div>
+          </details>
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="8" class="empty">
+        No safety functions are registered yet.
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="secttl">Why a failed test does not reset the clock</p>
+  <p style="margin:0">
+    Because the interval exists to bound how long a protection can go
+    unproven, and a test it failed has not proven anything. Systems that treat
+    "tested" as the event rather than "passed" will show a device as compliant
+    the day after it was found broken. Keel leaves it overdue until a passing
+    test is recorded, and the shift handover keeps refusing until then.
+  </p>
+</div>

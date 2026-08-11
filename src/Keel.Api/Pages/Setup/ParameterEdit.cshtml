@@ -1,0 +1,163 @@
+@page "/setup/parameters/{id?}"
+@model Keel.Api.Pages.Setup.ParameterEditModel
+@{
+    var title = Model.IsNew ? "Add a parameter" : Model.Code;
+    ViewData["Title"] = title + " — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Setup", "/setup"), ("Parameters", "/setup/parameters"), (title, null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@title</h1>
+    <p class="subtitle">
+      @if (Model.IsNew)
+      {
+        <text>One entry in the catalogue. Rounds refer to it; they do not copy it.</text>
+      }
+      else if (Model.UsedBy > 0)
+      {
+        <text>Used by @Model.UsedBy round@(Model.UsedBy == 1 ? "" : "s").</text>
+      }
+      else
+      {
+        <text>Not used by any round yet.</text>
+      }
+    </p>
+  </div>
+</div>
+
+<form method="post">
+  <div class="panel">
+    <p class="secttl">What it is</p>
+    <div class="row">
+      <div class="field">
+        <label for="code">Code</label>
+        @if (Model.IsNew)
+        {
+          <input id="code" name="code" type="text" value="@Model.Code" required
+                 placeholder="steam_pressure" autofocus />
+          <p class="hint">Lower case with underscores. Permanent once saved.</p>
+        }
+        else
+        {
+          <input id="code" type="text" value="@Model.Code" disabled />
+          <input type="hidden" name="code" value="@Model.Code" />
+        }
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="@Model.Name" required
+               placeholder="Main steam pressure" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="dataType">Type</label>
+        <select id="dataType" name="dataType">
+          @foreach (var (code, label) in Keel.Api.Pages.Setup.ParameterEditModel.Types)
+          {
+            <option value="@code" selected="@(Model.DataType == code)">@label</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="uom">Unit</label>
+        <select id="uom" name="uom">
+          <option value="">None</option>
+          @foreach (var u in Model.Units)
+          {
+            <option value="@u.Id" selected="@(Model.UomId == u.Id)">@u.Code — @u.Name</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="dictionary">Pick list</label>
+        <select id="dictionary" name="dictionary">
+          <option value="">None</option>
+          @foreach (var l in Model.Lists)
+          {
+            <option value="@l.Id" selected="@(Model.DictionaryId == l.Id)">@l.Name</option>
+          }
+        </select>
+        <p class="hint">Only used when the type is "pick one from a list".</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="synonyms">Also known as</label>
+      <input id="synonyms" name="synonyms" type="text" value="@Model.Synonyms"
+             placeholder="MS pressure, header pressure" />
+      <p class="hint">
+        Comma separated. What operators actually call it — used by search, and
+        by the assistant to work out that "MS pressure" means this.
+      </p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="secttl">Limits</p>
+    <p class="hint" style="margin:0 0 18px">
+      Leave any of them blank. A number outside the alert band is worth
+      watching, outside the action band needs a documented response, and
+      outside specification raises a deviation.
+    </p>
+
+    <div class="limitgrid">
+      <div></div><div class="lg-h">Lower</div><div class="lg-h">Upper</div>
+
+      <div class="lg-l"><span class="chip alert">alert</span></div>
+      <div><input name="alertLo" type="number" step="any" value="@Model.AlertLo" /></div>
+      <div><input name="alertHi" type="number" step="any" value="@Model.AlertHi" /></div>
+
+      <div class="lg-l"><span class="chip action">action</span></div>
+      <div><input name="actionLo" type="number" step="any" value="@Model.ActionLo" /></div>
+      <div><input name="actionHi" type="number" step="any" value="@Model.ActionHi" /></div>
+
+      <div class="lg-l"><span class="chip spec">spec</span></div>
+      <div><input name="lsl" type="number" step="any" value="@Model.Lsl" /></div>
+      <div><input name="usl" type="number" step="any" value="@Model.Usl" /></div>
+    </div>
+
+    @if (!Model.IsNew)
+    {
+      <p class="hint" style="margin-top:16px">
+        Changing a limit affects future readings only. Every reading already
+        taken keeps the verdict it was given, because a record must say how it
+        was judged at the time. To see what a proposed limit would have done to
+        a period that has already happened, use
+        <span class="mono">keel replay</span>.
+      </p>
+    }
+  </div>
+
+  <div class="panel">
+    <p class="secttl">Flags</p>
+    <label class="check">
+      <input type="checkbox" name="critical" @(Model.Critical ? "checked" : "") />
+      <span>
+        <b>Critical</b>
+        <span class="hint">
+          Escalates faster, and appears on a shift handover by itself.
+        </span>
+      </span>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="regulatory" @(Model.Regulatory ? "checked" : "") />
+      <span>
+        <b>Regulatory</b>
+        <span class="hint">
+          A breach becomes an environmental or regulatory event on the handover.
+        </span>
+      </span>
+    </label>
+  </div>
+
+  <div class="row">
+    <div class="shrink"><button type="submit">@(Model.IsNew ? "Add it" : "Save changes")</button></div>
+    <div class="shrink"><a class="btn ghost" href="/setup/parameters">Cancel</a></div>
+  </div>
+</form>

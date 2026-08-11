@@ -1,0 +1,108 @@
+# Keel — isolated deployment stack.
+#
+# Written for a server that is already doing something else. Every line below
+# that looks defensive is defensive:
+#
+#   * Its own project name, its own network, its own named volumes. Nothing is
+#     shared with, or reachable from, anything already running there.
+#   * Postgres publishes NO port. It is reachable only from the app container
+#     over the private network. A demo database on 5432 of a public host is how
+#     a demo becomes an incident.
+#   * The app binds to 127.0.0.1 by default. Whatever already terminates TLS on
+#     that box — a reverse proxy, a Cloudflare tunnel — puts it on the internet.
+#     This stack does not open a public port by itself.
+#   * Nothing here writes to a host path outside its own volumes.
+#
+# Bring it up with deploy/deploy.sh, which also runs the migrations and waits
+# for health before it reports success.
+
+name: keel
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KEEL_DB_NAME:-keel}
+      POSTGRES_USER: ${KEEL_DB_SUPERUSER:-keel_owner}
+      POSTGRES_PASSWORD: ${KEEL_DB_SUPERUSER_PASSWORD:?set KEEL_DB_SUPERUSER_PASSWORD in .env}
+      # Deterministic collation. A database whose sort order depends on the
+      # host's locale gives different results after a base-image upgrade, and
+      # "the report changed and nothing changed" is a bad afternoon.
+      POSTGRES_INITDB_ARGS: "--locale-provider=icu --icu-locale=en-001 --encoding=UTF8"
+      TZ: UTC
+    volumes:
+      - keel-db:/var/lib/postgresql/data
+    networks: [keel-internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KEEL_DB_SUPERUSER:-keel_owner} -d ${KEEL_DB_NAME:-keel}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    # No ports. Deliberately.
+
+  # One-shot. Applies every pending migration, verifies the invariants, then
+  # exits. The app does not start until this has succeeded, so a half-migrated
+  # schema is never served.
+  migrate:
+    image: postgres:18-alpine
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${KEEL_DB_SUPERUSER:-keel_owner}
+      PGPASSWORD: ${KEEL_DB_SUPERUSER_PASSWORD:?}
+      PGDATABASE: ${KEEL_DB_NAME:-keel}
+      KEEL_APP_PASSWORD: ${KEEL_APP_PASSWORD:?set KEEL_APP_PASSWORD in .env}
+    volumes:
+      - ../db/migrations:/migrations:ro
+      - ./migrate.sh:/migrate.sh:ro
+    entrypoint: ["/bin/sh", "/migrate.sh"]
+    networks: [keel-internal]
+    restart: "no"
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: keel-api:${KEEL_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      KEEL_DB: "Host=db;Port=5432;Database=${KEEL_DB_NAME:-keel};Username=keel_app;Password=${KEEL_APP_PASSWORD:?};Maximum Pool Size=20"
+      ASPNETCORE_URLS: http://+:8080
+      # The zone the console shows local times in. Records always carry UTC
+      # plus the offset plus the IANA zone; this only decides what a browser
+      # with no opinion is shown.
+      TZ: ${KEEL_TZ:-Asia/Kolkata}
+    ports:
+      # Bound to loopback unless KEEL_BIND says otherwise. Front it with the
+      # reverse proxy or tunnel that is already on the box.
+      - "${KEEL_BIND:-127.0.0.1}:${KEEL_PORT:-8090}:8080"
+    networks: [keel-internal]
+    # A container that cannot write to its own filesystem cannot be persuaded
+    # to keep a webshell across a restart.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  keel-internal:
+    name: keel-internal
+    driver: bridge
+
+volumes:
+  keel-db:
+    name: keel-db

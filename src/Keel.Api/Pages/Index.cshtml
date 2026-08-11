@@ -1,0 +1,88 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Dashboard — Keel";
+    string Sev(string level) => level switch {
+        "SPEC" => "spec", "ACTION" => "action", "ALERT" => "alert", _ => "none" };
+}
+
+<h1>Dashboard</h1>
+<p class="subtitle">What needs attention right now.</p>
+
+<div class="grid four" style="margin-bottom:22px">
+  <a class="tile @(Model.PendingReview > 0 ? "sev-alert" : "sev-none")" href="/review">
+    <span class="n">@Model.PendingReview</span>
+    <span class="l">Awaiting review</span>
+  </a>
+  <a class="tile @(Model.BreachesToday > 0 ? "sev-action" : "sev-none")" href="/reports/breaches">
+    <span class="n">@Model.BreachesToday</span>
+    <span class="l">Breaches, 24 h</span>
+  </a>
+  <div class="tile @(Model.OpenDeviations > 0 ? "sev-spec" : "sev-none")">
+    <span class="n">@Model.OpenDeviations</span>
+    <span class="l">Open deviations</span>
+  </div>
+  <div class="tile @(Model.LateEntries > 0 ? "sev-alert" : "sev-none")">
+    <span class="n">@Model.LateEntries</span>
+    <span class="l">Late entries, 30 d</span>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="panel">
+    <p class="eyebrow">Would block a shift handover</p>
+    @if (Model.Blockers.Count == 0)
+    {
+        <p class="muted">Nothing. Every protection is proved, in date and in service.</p>
+    }
+    else
+    {
+        <div class="tablewrap">
+        <table>
+          <thead><tr><th>Kind</th><th>What</th><th>Why</th></tr></thead>
+          <tbody>
+          @foreach (var b in Model.Blockers)
+          {
+            <tr>
+              <td class="tight"><span class="chip spec">@b.Kind</span></td>
+              <td class="mono">@b.What</td>
+              <td class="muted">@b.Detail</td>
+            </tr>
+          }
+          </tbody>
+        </table>
+        </div>
+    }
+  </div>
+
+  <div class="panel">
+    <p class="eyebrow">Most recent readings outside limits</p>
+    @if (Model.RecentBreaches.Count == 0)
+    {
+        <p class="muted">No readings have breached a limit.</p>
+    }
+    else
+    {
+        <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Asset</th><th>Parameter</th><th class="tight">Value</th>
+                <th>Level</th><th class="tight">Observed</th></tr>
+          </thead>
+          <tbody>
+          @foreach (var b in Model.RecentBreaches)
+          {
+            <tr>
+              <td class="mono">@b.Asset</td>
+              <td><a href="/entry/@b.EntryId">@b.Parameter</a></td>
+              <td class="num">@b.Value <span class="muted">@b.Uom</span></td>
+              <td><span class="chip @Sev(b.Level)">@b.Level</span></td>
+              <td class="tight muted mono">@b.At.ToString("dd MMM HH:mm")</td>
+            </tr>
+          }
+          </tbody>
+        </table>
+        </div>
+    }
+  </div>
+</div>

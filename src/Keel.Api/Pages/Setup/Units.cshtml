@@ -1,0 +1,89 @@
+@page "/setup/units"
+@model Keel.Api.Pages.Setup.UnitsModel
+@{
+    ViewData["Title"] = "Units — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Units", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Units of measure</h1>
+    <p class="subtitle">
+      With their conversion to SI, so a reading can be reported in a unit
+      nobody recorded it in.
+    </p>
+  </div>
+</div>
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Code</th><th>Name</th><th>Measures</th>
+          <th class="num tight">× factor</th><th class="num tight">+ offset</th>
+          <th class="tight">Used by</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var u in Model.Rows)
+    {
+      <tr>
+        <td class="mono">@u.Code</td>
+        <td>@u.Name</td>
+        <td class="muted small">@u.Dimension.ToLowerInvariant()</td>
+        <td class="num mono small">@u.Factor</td>
+        <td class="num mono small">@u.Offset</td>
+        <td class="tight muted small">
+          @(u.UsedBy == 0 ? "—" : $"{u.UsedBy} parameter{(u.UsedBy == 1 ? "" : "s")}")
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="6" class="empty">No units yet.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="secttl">Add a unit</p>
+  <form method="post">
+    <div class="row">
+      <div class="field">
+        <label for="code">Code</label>
+        <input id="code" name="code" type="text" required placeholder="bar" />
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required placeholder="bar" />
+      </div>
+      <div class="field">
+        <label for="dimension">Measures</label>
+        <select id="dimension" name="dimension">
+          @foreach (var d in Keel.Api.Pages.Setup.UnitsModel.Dimensions)
+          {
+            <option value="@d">@d.ToLowerInvariant()</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="factor">Multiply by</label>
+        <input id="factor" name="factor" type="number" step="any" value="1" />
+      </div>
+      <div class="field">
+        <label for="offset">Then add</label>
+        <input id="offset" name="offset" type="number" step="any" value="0" />
+      </div>
+      <div class="shrink" style="padding-bottom:18px"><button type="submit">Add</button></div>
+    </div>
+    <p class="hint">
+      To convert a value into SI: <span class="mono">value × factor + offset</span>.
+      bar is <span class="mono">× 100000</span> (to pascals); °C is
+      <span class="mono">× 1 + 273.15</span> (to kelvin); a percentage is
+      <span class="mono">× 0.01</span>.
+    </p>
+  </form>
+</div>

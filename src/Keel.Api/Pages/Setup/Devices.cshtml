@@ -1,0 +1,134 @@
+@page "/setup/devices"
+@model Keel.Api.Pages.Setup.DevicesModel
+@{
+    ViewData["Title"] = "Devices — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Devices", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Devices</h1>
+    <p class="subtitle">The tablets and phones that record rounds away from a desk.</p>
+  </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.IssuedToken))
+{
+  <div class="panel" style="border-color:var(--accent)">
+    <p class="secttl">Token for @Model.IssuedFor</p>
+    <p class="tokenbox mono">@Model.IssuedToken</p>
+    <p class="hint" style="margin-top:12px">
+      <strong>Copy it now.</strong> This is the only time it is ever shown —
+      only its SHA-256 reached the database, so nobody can look it up later,
+      including you. If it is lost, revoke it and issue another; that takes a
+      minute and is the safe answer.
+    </p>
+  </div>
+}
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Device</th><th>Platform</th><th>Assigned to</th>
+          <th class="num tight">Records sent</th><th class="tight">Last seen</th>
+          <th class="tight">Token</th><th></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var d in Model.Rows)
+    {
+      <tr class="@(d.Status == "ACTIVE" ? "" : "gone")">
+        <td>@d.Label</td>
+        <td class="muted small">@d.Platform</td>
+        <td class="mono">@d.Asset</td>
+        <td class="num">@d.Operations</td>
+        <td class="tight mono small muted">
+          @(d.LastUsed?.ToString("dd MMM HH:mm") ?? "never")
+        </td>
+        <td class="tight">
+          @if (d.ActiveTokens > 0)
+          {
+            <span class="chip none">active</span>
+          }
+          else
+          {
+            <span class="chip muted">none</span>
+          }
+        </td>
+        <td class="tight">
+          <details class="rowform">
+            <summary>Manage</summary>
+            <div class="rowformbody">
+              <form method="post" asp-page-handler="Issue">
+                <input type="hidden" name="deviceId" value="@d.Id" />
+                <label>Records readings on behalf of</label>
+                <select name="actor" required>
+                  <option value="">Choose a person…</option>
+                  @foreach (var u in Model.Users)
+                  {
+                    <option value="@u.Id">@u.Name (@u.Code)</option>
+                  }
+                </select>
+                <button type="submit" style="margin-top:8px">Issue a token</button>
+              </form>
+              @if (d.ActiveTokens > 0)
+              {
+                <form method="post" asp-page-handler="Revoke" style="margin-top:14px">
+                  <input type="hidden" name="deviceId" value="@d.Id" />
+                  <label>Revoke — why?</label>
+                  <input name="reason" type="text" required placeholder="Device lost" />
+                  <button class="ghost" type="submit" style="margin-top:8px">Revoke its tokens</button>
+                </form>
+              }
+            </div>
+          </details>
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="7" class="empty">No devices registered.</td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="panel">
+  <p class="secttl">Register a device</p>
+  <form method="post" asp-page-handler="Register">
+    <div class="row">
+      <div class="field" style="margin:0">
+        <label for="label">Label</label>
+        <input id="label" name="label" type="text" required placeholder="Boiler house tablet" />
+      </div>
+      <div class="field" style="margin:0">
+        <label for="platform">Platform</label>
+        <select id="platform" name="platform">
+          <option value="android">Android</option>
+          <option value="ios">iOS</option>
+          <option value="windows">Windows</option>
+          <option value="web">Web</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0">
+        <label for="asset">Usually used at</label>
+        <select id="asset" name="asset">
+          <option value="">Anywhere</option>
+          @foreach (var a in Model.Assets)
+          {
+            <option value="@a.Id">@a.Code — @a.Name</option>
+          }
+        </select>
+      </div>
+      <div class="shrink"><button type="submit">Register</button></div>
+    </div>
+  </form>
+</div>
+
+<p class="hint">
+  Every record a device sends carries its device id and app version, so a
+  reading can always be traced to the thing that produced it — 21 CFR 11.10(h).
+  Revoking a token stops the device syncing; it keeps whatever it has not sent
+  and loses nothing.
+</p>

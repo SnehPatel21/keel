@@ -1,0 +1,191 @@
+﻿@{
+    var user = (Model as ConsolePageModel)?.CurrentUser;
+    var path = Context.Request.Path.Value ?? "/";
+
+    string On(string prefix) =>
+        path.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+        (prefix != "/" && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            ? "on" : "";
+
+    // Initials for the avatar. Two letters from the printed name, because a
+    // photo would be one more thing to administer and a coloured circle with
+    // initials is what everybody already reads as "you".
+    string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "?";
+        if (parts.Length == 1) return parts[0][..1].ToUpperInvariant();
+        return (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+    }
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(ViewData["Title"] ?? "Keel")</title>
+    <link rel="stylesheet" href="~/keel.css" />
+    @* Applied before the first paint, so a person who chose dark never sees a
+       white flash on every navigation. Inline and synchronous on purpose. *@
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('keel-theme');
+                if (t) document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { }
+        })();
+    </script>
+</head>
+<body>
+@if (user is null)
+{
+    <main>@RenderBody()</main>
+}
+else
+{
+<div class="app">
+    <aside class="side no-print">
+        <div class="brand">
+            <span class="mark">Keel</span>
+            <span class="sub">Operations logbook</span>
+        </div>
+
+        @*
+            Grouped by the job somebody is doing, not by the tables underneath.
+            An operator records; a supervisor checks and signs; an engineer
+            sets the plant up. Three jobs, three groups.
+
+            A link to a page that will refuse you is not navigation, it is a
+            trap â€” so each is gated. The page still enforces its own permission
+            independently; this only hides what would fail.
+        *@
+        <nav>
+            <p class="navgroup">Operations</p>
+            <a class="@On("/")" href="/">
+                <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></span>
+                Dashboard
+            </a>
+            @if (user.Can("console.capture"))
+            {
+                <a class="@On("/capture")" href="/capture">
+                    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+                    Record a reading
+                </a>
+            }
+            @if (user.Can("entry.review"))
+            {
+                <a class="@On("/review")" href="/review">
+                    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+                    Sign off
+                </a>
+            }
+
+            @if (user.Can("handover.give"))
+            {
+                <a class="@On("/handover")" href="/handovers">
+                    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8l-4 4 4 4"/><path d="M17 8l4 4-4 4"/><path d="M14 4l-4 16"/></svg></span>
+                    Shift handover
+                </a>
+            }
+
+            <a class="@On("/safety")" href="/safety">
+                <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.4-3.1 8.4-7.5 9.5-4.4-1.1-7.5-5.1-7.5-9.5V6Z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg></span>
+                Process safety
+            </a>
+
+            @if (user.Can("report.run"))
+            {
+                <p class="navgroup">Reports</p>
+                <a class="@On("/reports")" href="/reports">
+                    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg></span>
+                    Reports &amp; exports
+                </a>
+            }
+
+            @if (user.Can("console.config"))
+            {
+                <p class="navgroup">Setup</p>
+                <a class="@On("/setup")" href="/setup">
+                    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13"/><circle cx="18" cy="7" r="2.4"/><path d="M21 17H8"/><circle cx="6" cy="17" r="2.4"/></svg></span>
+                    Plant setup
+                </a>
+            }
+        </nav>
+
+        @* Last, and always present. Somebody who cannot find what they need
+           is looking at the bottom of the nav by then anyway. *@
+        <nav style="padding-top:0">
+            <a class="@On("/guide")" href="/guide">
+                <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg></span>
+                How it works
+            </a>
+        </nav>
+
+        <div class="sideuser">
+            <span class="avatar" aria-hidden="true">@Initials(user.PrintedName)</span>
+            <span class="nm">
+                <b>@user.PrintedName</b>
+                <span>@user.Username</span>
+            </span>
+            @* asp-page, not a bare action attribute. The form tag helper only
+               writes the hidden antiforgery token when it is driving the form,
+               so a plain action= posts without one and earns a 400. *@
+            <form method="post" asp-page="/Login" asp-page-handler="SignOut">
+                <button type="submit">Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="content">
+        <header class="topbar no-print">
+            <nav class="crumbs" aria-label="Breadcrumb">
+                @if (ViewData["Crumbs"] is IEnumerable<(string Text, string? Href)> crumbs)
+                {
+                    var first = true;
+                    foreach (var (text, href) in crumbs)
+                    {
+                        if (!first) { <span class="sep">/</span> }
+                        first = false;
+                        if (href is null) { <span>@text</span> }
+                        else { <a href="@href">@text</a> }
+                    }
+                }
+            </nav>
+            <span class="spacer"></span>
+            <button type="button" class="iconbtn" id="themetoggle"
+                    title="Switch between light and dark" aria-label="Switch between light and dark">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+                </svg>
+            </button>
+        </header>
+
+        <main>
+            @if (Model is ConsolePageModel m)
+            {
+                @if (!string.IsNullOrEmpty(m.Flash))
+                {
+                    <div class="flash">@m.Flash</div>
+                }
+                @if (!string.IsNullOrEmpty(m.FlashError))
+                {
+                    <div class="flash error">@m.FlashError</div>
+                }
+            }
+            @RenderBody()
+        </main>
+    </div>
+</div>
+
+<script>
+    document.getElementById('themetoggle').addEventListener('click', function () {
+        var root = document.documentElement;
+        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('keel-theme', next); } catch (e) { }
+    });
+</script>
+}
+</body>
+</html>

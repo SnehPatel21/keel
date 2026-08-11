@@ -1,0 +1,213 @@
+@page "/safety/overrides"
+@model Keel.Api.Pages.Safety.OverridesModel
+@{
+    ViewData["Title"] = "Overrides — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Process safety", "/safety"), ("Overrides", null),
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Overrides and bypasses</h1>
+    <p class="subtitle">
+      Every protection currently defeated, what is standing in for it, and when
+      the authorisation runs out.
+    </p>
+  </div>
+</div>
+
+@if (Model.Overdue > 0)
+{
+  <div class="flash error">
+    @Model.Overdue override@(Model.Overdue == 1 ? " is" : "s are") past expiry and still
+    in place. Until each is removed or extended with a reason, no shift in the
+    affected areas can be handed over.
+  </div>
+}
+
+<div class="panel flush">
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Equipment</th><th>Function</th><th>What is compensating</th>
+          <th>Authorised by</th><th class="tight">Expires</th><th class="tight"></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var o in Model.Rows)
+    {
+      <tr>
+        <td class="mono">@o.AssetCode</td>
+        <td>
+          <strong>@o.FunctionName</strong>
+          <br /><span class="muted small mono">@o.FunctionRef</span>
+          <br /><span class="chip muted">@o.Kind.Replace('_', ' ').ToLowerInvariant()</span>
+          <span class="chip @(o.Status == "ACTIVE" ? "action" : o.Status == "REQUESTED" ? "alert" : "muted")">
+            @o.Status.ToLowerInvariant()</span>
+        </td>
+        <td>
+          @o.Compensating
+          <br /><span class="muted small">Because: @o.Reason</span>
+          @if (o.MocRef is not null) { <br /><span class="muted small mono">MOC @o.MocRef</span> }
+        </td>
+        <td class="small">
+          @if (o.AuthorisedBy is not null)
+          {
+            @o.AuthorisedBy
+            <br /><span class="muted mono">@o.AuthorisedAt?.ToString("dd MMM HH:mm")</span>
+          }
+          else
+          {
+            <span class="muted">not yet — requested by @o.RequestedBy</span>
+          }
+        </td>
+        <td class="tight">
+          @if (o.IsOverdue)
+          {
+            <span class="chip spec">@($"{o.HoursOverdue:0} h overdue")</span>
+          }
+          else
+          {
+            <span class="mono small">@o.ExpiresAt.ToString("dd MMM HH:mm")</span>
+          }
+          @if (o.Extensions > 0)
+          {
+            <br /><span class="muted small">extended @o.Extensions of @o.MaxExtensions</span>
+          }
+        </td>
+        <td class="tight">
+          <details class="rowform">
+            <summary>Act</summary>
+            <div class="rowformbody">
+              @if (o.Status == "REQUESTED" && Model.Can("override.authorise"))
+              {
+                <form method="post" asp-page-handler="Authorise">
+                  <input type="hidden" name="id" value="@o.Id" />
+                  <label>Authorise — your password</label>
+                  <input name="password" type="password" autocomplete="current-password" />
+                  <button type="submit" style="margin-top:8px">Authorise the bypass</button>
+                  <p class="hint">
+                    You are signing that the plant is safe to run with this
+                    protection off, given the compensating measure above.
+                  </p>
+                </form>
+              }
+              @if (o.Status is "AUTHORISED" or "ACTIVE")
+              {
+                @if (Model.Can("override.extend") && o.Extensions < o.MaxExtensions)
+                {
+                  <form method="post" asp-page-handler="Extend" style="margin-bottom:16px">
+                    <input type="hidden" name="id" value="@o.Id" />
+                    <label>Extend by (hours)</label>
+                    <input name="hours" type="number" min="1" max="720" value="8" />
+                    <label style="margin-top:8px">Why does it need longer?</label>
+                    <input name="reason" type="text" required />
+                    <button class="ghost" type="submit" style="margin-top:8px">Extend</button>
+                  </form>
+                }
+                @if (Model.Can("override.remove"))
+                {
+                  <form method="post" asp-page-handler="Remove">
+                    <input type="hidden" name="id" value="@o.Id" />
+                    <label>Remove — your password</label>
+                    <input name="password" type="password" autocomplete="current-password" />
+                    <button type="submit" style="margin-top:8px">Protection is restored</button>
+                    <p class="hint">
+                      Sign only once you have confirmed the protection is
+                      actually back in service.
+                    </p>
+                  </form>
+                }
+              }
+            </div>
+          </details>
+        </td>
+      </tr>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+      <tr><td colspan="6" class="empty">
+        No protection is bypassed. That is the answer you want.
+      </td></tr>
+    }
+    </tbody>
+  </table>
+  </div>
+</div>
+
+@if (Model.Can("override.request"))
+{
+  <div class="panel">
+    <p class="secttl">Request a bypass</p>
+    <form method="post" asp-page-handler="Request">
+      <div class="row">
+        <div class="field" style="margin:0">
+          <label for="asset">Equipment</label>
+          <select id="asset" name="asset" required>
+            <option value="">Choose…</option>
+            @foreach (var a in Model.Assets)
+            {
+              <option value="@a.Id">@a.Code — @a.Name</option>
+            }
+          </select>
+        </div>
+        <div class="field" style="margin:0">
+          <label for="functionRef">Function tag</label>
+          <input id="functionRef" name="functionRef" type="text" required
+                 placeholder="PSHH-101" />
+        </div>
+        <div class="field" style="margin:0">
+          <label for="functionName">What it does</label>
+          <input id="functionName" name="functionName" type="text"
+                 placeholder="High-high pressure trip" />
+        </div>
+        <div class="field" style="margin:0;max-width:220px">
+          <label for="kind">Kind</label>
+          <select id="kind" name="kind">
+            @foreach (var (code, label) in Keel.Api.Pages.Safety.OverridesModel.Kinds)
+            {
+              <option value="@code">@label</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:16px">
+        <label for="reason">Why does it need to be bypassed?</label>
+        <input id="reason" name="reason" type="text" required
+               placeholder="Transmitter being replaced under work order 44821" />
+      </div>
+
+      <div class="field">
+        <label for="compensating">What is compensating for it?</label>
+        <textarea id="compensating" name="compensating" required style="min-height:70px"
+                  placeholder="Continuous manual watch on the local gauge by the panel operator, 30-minute readings logged."></textarea>
+        <p class="hint">
+          The most important line on this form. A protection that is off with
+          nothing standing in for it is an unprotected plant — and this is the
+          field an investigator reads first.
+        </p>
+      </div>
+
+      <div class="row">
+        <div class="field" style="margin:0;max-width:200px">
+          <label for="hours">Expires in (hours)</label>
+          <input id="hours" name="hours" type="number" min="1" max="720" value="8" required />
+        </div>
+        <div class="field" style="margin:0;max-width:240px">
+          <label for="mocRef">MOC reference</label>
+          <input id="mocRef" name="mocRef" type="text" placeholder="Optional" />
+        </div>
+        <div class="shrink" style="padding-bottom:2px"><button type="submit">Request</button></div>
+      </div>
+      <p class="hint">
+        Requesting is not authorising. Somebody holding
+        <span class="mono">override.authorise</span> has to sign before the
+        bypass counts as approved — the person who needs a protection off to
+        get work done is rarely the person who should decide the plant is safe
+        without it.
+      </p>
+    </form>
+  </div>
+}

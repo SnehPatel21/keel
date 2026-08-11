@@ -1,0 +1,128 @@
+@page
+@model CaptureModel
+@{
+    ViewData["Title"] = "Record a reading — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Operations", null), ("Record a reading", null) };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>Record a reading</h1>
+    <p class="subtitle">
+      Pick the equipment and the round. The form below is the version of that
+      round in force right now — not a copy of it.
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <form method="get">
+    <div class="row">
+      <div>
+        <label for="asset">Equipment</label>
+        <select id="asset" name="asset" required>
+          <option value="">Choose…</option>
+          @foreach (var a in Model.Assets)
+          {
+            <option value="@a.Id" selected="@(Model.SelectedAsset == a.Id)">@a.Code — @a.Name</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="template">Round</label>
+        <select id="template" name="template" required onchange="this.form.submit()">
+          <option value="">Choose…</option>
+          @foreach (var t in Model.Templates)
+          {
+            <option value="@t.VersionId" selected="@(Model.SelectedTemplate == t.VersionId)">@t.Name (v@(t.Version))</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="observed">Time observed</label>
+        <input id="observed" name="observed" type="datetime-local" value="@Model.ObservedAt" required />
+      </div>
+      <div class="shrink">
+        <button class="ghost" type="submit">Open the form</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+@if (Model.Fields.Count > 0 && Model.SelectedAsset is not null)
+{
+  <form method="post">
+    <input type="hidden" name="asset" value="@Model.SelectedAsset" />
+    <input type="hidden" name="template" value="@Model.SelectedTemplate" />
+    <input type="hidden" name="observed" value="@Model.ObservedAt" />
+
+    @foreach (var group in Model.Fields.GroupBy(f => f.Section))
+    {
+      <div class="panel">
+        <p class="secttl">@group.Key</p>
+        @foreach (var f in group)
+        {
+          <partial name="_Field" model="f" />
+        }
+      </div>
+    }
+
+    <div class="row">
+      <div class="shrink"><button type="submit">Save the round</button></div>
+      <div>
+        <p class="hint" style="margin:0">
+          Saving records it. Nothing is signed until somebody signs it, and the
+          limits are checked by the database as it goes in.
+        </p>
+      </div>
+    </div>
+  </form>
+
+  <script>
+  // Shows the operator where a value falls BEFORE they submit. It is a
+  // courtesy, not a control: the database classifies every value on the way
+  // in, against the limits in force at that instant, and that verdict is the
+  // one that is stored. This can never disagree in a way that matters.
+  document.querySelectorAll('input.limit-checked').forEach(function (el) {
+    var out = el.parentElement.querySelector('.limitnote');
+    if (!out) { return; }
+    function num(name) {
+      var v = el.dataset[name];
+      return v === undefined || v === '' ? null : parseFloat(v);
+    }
+    function check() {
+      out.className = 'limitnote';
+      out.textContent = '';
+      if (el.value === '') { return; }
+      var v = parseFloat(el.value);
+      if (isNaN(v)) { return; }
+
+      var lsl = num('lsl'), usl = num('usl');
+      var alo = num('actionLo'), ahi = num('actionHi');
+      var llo = num('alertLo'), lhi = num('alertHi');
+
+      if ((lsl !== null && v < lsl) || (usl !== null && v > usl)) {
+        out.className = 'limitnote spec';
+        out.textContent = 'Outside specification — this will raise a deviation.';
+      } else if ((alo !== null && v < alo) || (ahi !== null && v > ahi)) {
+        out.className = 'limitnote action';
+        out.textContent = 'Past the action limit — a documented response is required.';
+      } else if ((llo !== null && v < llo) || (lhi !== null && v > lhi)) {
+        out.className = 'limitnote alert';
+        out.textContent = 'Past the alert limit — watch the trend.';
+      } else {
+        out.className = 'limitnote none';
+        out.textContent = 'Within limits.';
+      }
+    }
+    el.addEventListener('input', check);
+    if (el.value !== '') { check(); }
+  });
+  </script>
+}
+else if (Model.SelectedTemplate is not null)
+{
+  <div class="panel">
+    <p class="empty">That round has no parameters set up yet.</p>
+  </div>
+}

@@ -1,0 +1,98 @@
+@page "/setup/roles/{id?}"
+@model Keel.Api.Pages.Setup.RoleEditModel
+@{
+    var title = Model.IsNew ? "Add a role" : Model.Name;
+    ViewData["Title"] = title + " — Keel";
+    ViewData["Crumbs"] = new (string, string?)[]
+    {
+        ("Setup", "/setup"), ("Roles", "/setup/roles"), (title, null),
+    };
+
+    string Human(string category) => category switch
+    {
+        "CONSOLE" => "Using the console",
+        "ENTRY" => "Records",
+        "SIGNATURE" => "Signing",
+        "HANDOVER" => "Shift handover",
+        "PROCESS_SAFETY" => "Process safety",
+        "DEVIATION" => "Deviations",
+        "REPORT" => "Reports and exports",
+        "AUDIT" => "Audit trail",
+        "CONFIG" => "Configuration",
+        "EDGE" => "Devices and plant data",
+        "AI" => "Assistant",
+        "ADMIN" => "Administration — authority over other people",
+        _ => category,
+    };
+}
+
+<div class="pagehead">
+  <div>
+    <h1>@title</h1>
+    <p class="subtitle">
+      @if (Model.IsNew)
+      {
+        <text>A job, and what it is allowed to do.</text>
+      }
+      else
+      {
+        <text><span class="mono">@Model.Code</span> ·
+          held by @Model.Holders @(Model.Holders == 1 ? "person" : "people")</text>
+      }
+    </p>
+  </div>
+</div>
+
+<form method="post">
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label for="code">Code</label>
+        @if (Model.IsNew)
+        {
+          <input id="code" name="code" type="text" required autofocus placeholder="SHIFT_INCHARGE" />
+        }
+        else
+        {
+          <input id="code" type="text" value="@Model.Code" disabled />
+          <input type="hidden" name="code" value="@Model.Code" />
+        }
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" value="@Model.Name" required
+               placeholder="Shift in-charge" />
+      </div>
+    </div>
+  </div>
+
+  @foreach (var group in Model.Grouped)
+  {
+    <div class="panel">
+      <p class="secttl">@Human(group.Key)</p>
+      @foreach (var p in group)
+      {
+        <label class="check">
+          <input type="checkbox" name="perm" value="@p.Code" @(p.Held ? "checked" : "") />
+          <span>
+            <b class="mono">@p.Code</b>
+            <span class="hint">@p.Description</span>
+          </span>
+        </label>
+      }
+    </div>
+  }
+
+  <div class="row">
+    <div class="shrink"><button type="submit">@(Model.IsNew ? "Create the role" : "Save")</button></div>
+    <div class="shrink"><a class="btn ghost" href="/setup/roles">Cancel</a></div>
+  </div>
+</form>
+
+<p class="hint">
+  Some of these are enforced in more than one place. A permission removed here
+  stops the console offering the page <em>and</em> stops the database accepting
+  the action, because
+  <span class="mono">keel.user_has_permission</span> is consulted underneath —
+  so a hidden button and a hand-typed URL fail the same way.
+</p>

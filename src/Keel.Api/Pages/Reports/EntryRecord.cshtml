@@ -1,0 +1,164 @@
+@page "/reports/entry/{id:guid}"
+@model Keel.Api.Pages.Reports.EntryRecordModel
+@{
+    Layout = null;
+    var title = $"{Model.Asset} — {Model.Template} v{Model.TemplateVersion}";
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@title — record</title>
+  <link rel="stylesheet" href="~/keel.css" />
+</head>
+<body class="paper">
+
+<div class="sheet">
+
+  <div class="toolbar no-print">
+    <a class="btn ghost" href="/entry/@Model.EntryId">Back to the entry</a>
+    <button class="btn" onclick="window.print()">Print / save as PDF</button>
+  </div>
+
+  <header class="recordhead">
+    <div>
+      <p class="eyebrow">@Model.TenantName</p>
+      <h1>@Model.TemplateName</h1>
+      <p class="subtitle">@Model.Asset @(string.IsNullOrEmpty(Model.AssetName) ? "" : "— " + Model.AssetName)</p>
+    </div>
+    <div class="recordid">
+      <p class="eyebrow">Record</p>
+      <p class="mono">@Model.EntryId</p>
+      <p class="mono muted">@Model.Template v@(Model.TemplateVersion) · @Model.TemplateHash</p>
+    </div>
+  </header>
+
+  <dl class="facts">
+    <div><dt>Status</dt><dd>@Model.Status</dd></div>
+    <div><dt>Observed</dt><dd class="mono">@Model.ObservedAt.ToString("yyyy-MM-dd HH:mm") UTC</dd></div>
+    <div><dt>Recorded</dt><dd class="mono">@Model.RecordedAt.ToString("yyyy-MM-dd HH:mm") UTC</dd></div>
+    <div><dt>Local zone</dt><dd class="mono">@Model.Tz</dd></div>
+    <div><dt>Entered by</dt><dd>@Model.EnteredBy</dd></div>
+    @if (Model.LateMinutes > 0)
+    {
+      <div><dt>Late entry</dt>
+           <dd>@Model.LateMinutes min @(Model.LateReason is null ? "" : "· " + Model.LateReason)</dd></div>
+    }
+    @if (!string.IsNullOrEmpty(Model.BatchRef))
+    {
+      <div><dt>Batch</dt><dd class="mono">@Model.BatchRef</dd></div>
+    }
+  </dl>
+
+  <section>
+    <h2>Readings</h2>
+    <table class="record">
+      <thead><tr><th>Parameter</th><th class="num">Value</th><th class="tight">Unit</th>
+                 <th>Limits at capture</th><th class="tight">Result</th></tr></thead>
+      <tbody>
+      @foreach (var v in Model.Values)
+      {
+        <tr>
+          <td>@v.Parameter</td>
+          <td class="num mono">
+            @if (v.NotRecorded is not null) { <span class="muted">not recorded</span> } else { @v.Shown }
+          </td>
+          <td class="mono">@v.Uom</td>
+          <td class="mono muted small">@v.Limits</td>
+          <td>
+            @if (v.NotRecorded is not null)
+            {
+              <span class="chip">@v.NotRecorded</span>
+            }
+            else if (v.Breach == "NONE")
+            {
+              <span class="muted">in limits</span>
+            }
+            else
+            {
+              <span class="chip @v.Breach.ToLowerInvariant()">@v.Breach</span>
+            }
+          </td>
+        </tr>
+      }
+      @if (Model.Values.Count == 0)
+      {
+        <tr><td colspan="5" class="empty">No readings on this record.</td></tr>
+      }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="break-avoid">
+    <h2>Signatures</h2>
+    @if (Model.Signatures.Count == 0)
+    {
+      <p class="empty">This record is not signed.</p>
+    }
+    else
+    {
+      <div class="siggrid">
+      @foreach (var g in Model.Signatures)
+      {
+        <div class="sigblock">
+          <p class="meaning">@g.Meaning</p>
+          <p class="signer">@g.By</p>
+          <p class="mono muted small">@g.Username</p>
+          <p class="mono small">@g.At.ToString("yyyy-MM-dd HH:mm:ss") UTC</p>
+          <p class="mono muted small">@g.Tz · @g.Method · @g.Components component@(g.Components == 1 ? "" : "s")</p>
+          <p class="small">
+            <span class="chip @(g.State == "VALID" ? "none" : "alert")">@g.State</span>
+          </p>
+        </div>
+      }
+      </div>
+      <p class="hint">
+        Printed name, moment and meaning appear on every signature above —
+        21 CFR 11.50(a). The state is recomputed from the record's content hash
+        when this page is drawn, so a signature over content that has since
+        changed cannot show as valid.
+      </p>
+    }
+  </section>
+
+  <section>
+    <h2>Audit trail</h2>
+    <table class="record">
+      <thead><tr><th class="tight">#</th><th>When (UTC)</th><th>Who</th><th>Action</th>
+                 <th>Field</th><th>From</th><th>To</th><th>Reason</th></tr></thead>
+      <tbody>
+      @foreach (var a in Model.AuditTrail)
+      {
+        <tr>
+          <td class="num mono muted">@a.Ordinal</td>
+          <td class="mono small">@a.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+          <td>@a.Actor</td>
+          <td class="mono">@a.Action</td>
+          <td class="mono muted">@a.Field</td>
+          <td class="mono muted">@a.Old</td>
+          <td class="mono">@a.New</td>
+          <td class="small">@a.Reason</td>
+        </tr>
+      }
+      @if (Model.AuditTrail.Count == 0)
+      {
+        <tr><td colspan="8" class="empty">No audit events.</td></tr>
+      }
+      </tbody>
+    </table>
+    <p class="hint">
+      Nothing here was written by this screen. Every row is captured by a
+      database trigger the application cannot switch off, and the old value is
+      kept beside the new one rather than replaced — 21 CFR 11.10(e), which
+      requires that a change never obscure what was previously recorded.
+    </p>
+  </section>
+
+  <footer class="recordfoot">
+    Generated @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm") UTC by @Model.GeneratedBy ·
+    @Model.TenantName · record @Model.EntryId
+  </footer>
+</div>
+</body>
+</html>

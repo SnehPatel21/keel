@@ -6,7 +6,9 @@ import 'package:keel_core/keel_core.dart';
 /// property of running a field app in a browser to demonstrate it, not of the
 /// design — the app says so on screen rather than leaving it to be
 /// discovered.
-OutboxStore openOutboxStore({String? directory}) => InMemoryOutboxStore();
+/// Async to match the io signature, which has to await a platform directory.
+Future<OutboxStore> openOutboxStore({String? directory}) async =>
+    InMemoryOutboxStore();
 
 /// Not available on the web: there is no file to encrypt and no keystore to
 /// hold a key. Calling it is a programming error rather than a runtime
