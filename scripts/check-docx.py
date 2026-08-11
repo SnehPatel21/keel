@@ -80,7 +80,17 @@ src = re.sub(r'&[a-z]+;|&#\d+;', ' ', src)
 
 
 def words(s):
-    return set(w for w in re.findall(r'[A-Za-z][A-Za-z0-9./()-]{3,}', s))
+    # Tokens keep interior punctuation so a dropped clause reference like
+    # "11.10(a)" is still caught, but edge punctuation is stripped: stripping
+    # a tag leaves a space before the following full stop in the HTML and not
+    # in the Word text, which would otherwise report every sentence-final
+    # bolded word as missing.
+    out = set()
+    for w in re.findall(r'[A-Za-z][A-Za-z0-9./()-]*', s):
+        w = w.strip('.,;:()-')
+        if len(w) >= 4:
+            out.add(w)
+    return out
 
 
 lost = words(src) - words(text)

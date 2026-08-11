@@ -1,4 +1,4 @@
-# Turns the Keel specification HTML into an editable Word document.
+# Turns a Keel HTML document into an editable Word file.
 #
 # Written rather than reached for, because neither pandoc nor LibreOffice is
 # available here and python-docx is not installed. A .docx is a zip of a few
@@ -6,7 +6,13 @@
 # dependency for anyone who later has to regenerate it.
 #
 # It reads the SAME html the web version is published from, so the two cannot
-# drift: change the spec once, regenerate both.
+# drift: change the document once, regenerate both formats.
+#
+# Structure is recognised by tag and class rather than by hard-coded document
+# knowledge, so the specification and the product overview -- which look
+# nothing alike -- both convert through this one path. check-docx.py fails the
+# build if any word in the HTML fails to make it across, which is what stops a
+# new structure from being silently dropped.
 
 import io, os, re, sys, zipfile
 from html.parser import HTMLParser
@@ -15,126 +21,188 @@ from xml.sax.saxutils import escape
 SRC = sys.argv[1]
 OUT = sys.argv[2]
 
-# --------------------------------------------------------------------------
-# Parse the HTML into a flat list of blocks. Only the structures the document
-# actually uses are handled; anything else is deliberately dropped rather than
-# guessed at, so a surprise in the source shows up as a missing block instead
-# of as silent nonsense.
-# --------------------------------------------------------------------------
-class SpecParser(HTMLParser):
+# Semantic colours for the limit bands, matched to the web palette so the two
+# renditions agree about what "Action" looks like.
+BAND_COLOR = {'t-good': '126036', 't-alert': '7A5600',
+              't-action': '9C480A', 't-spec': '951A1A'}
+
+ACCENT = '0E6C76'
+INK = '0B1920'
+MUTED = '4E6675'
+HEADBG = 'EEF3F5'
+
+
+def classes(attrs):
+    return dict(attrs).get('class', '').split()
+
+
+class DocParser(HTMLParser):
+    """Flattens the page into an ordered list of (kind, payload) blocks.
+
+    A run is (text, bold, italic, mono). Anything the parser does not
+    recognise contributes its text to the enclosing block rather than being
+    discarded, so an unhandled wrapper costs formatting, never content.
+    """
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks = []
-        self.stack = []          # open tag names
-        self.cls = []            # class attr per open tag
-        self.buf = []            # runs: (text, bold, mono)
-        self.mode = None         # current block type
-        self.skip = 0            # inside <style>/<script>/<nav>
-        self.bold = 0
-        self.mono = 0
-        self.li = []
+        self.buf = []
+        self.mode = None
+        self.skip = 0
+        self.bold = self.italic = self.mono = 0
+        self.divs = []           # stack of class-lists, to know what a </div> closes
+        self.span_stack = []
         self.table = None
         self.row = None
+        self.rowcls = None
         self.cell = None
         self.in_head = False
         self.in_nav = 0
-        self.in_note = False
-        self.note_depth = 0
-        self.span_stack = []
+        self.prefix = None       # section/step number awaiting its heading
 
-    # ---- helpers
-    def _class(self, attrs):
-        return dict(attrs).get('class', '')
-
+    # ---- block plumbing --------------------------------------------------
     def _flush(self):
-        text = ''.join(t for t, _, _ in self.buf).strip()
-        if self.mode and text:
+        if self.mode and ''.join(t for t, _, _, _ in self.buf).strip():
             self.blocks.append((self.mode, list(self.buf)))
         self.buf = []
         self.mode = None
 
+    def _open(self, mode):
+        self._flush()
+        self.mode = mode
+
     def _run(self, data):
         if self.skip:
             return
+        run = (data, bool(self.bold), bool(self.italic), bool(self.mono))
         if self.cell is not None:
-            self.cell.append((data, bool(self.bold), bool(self.mono)))
+            self.cell.append(run)
         elif self.mode:
-            self.buf.append((data, bool(self.bold), bool(self.mono)))
+            self.buf.append(run)
 
-    # ---- tags
+    def _heading(self, kind):
+        self._open(kind)
+        # A section or step number sits in its own element before the heading.
+        # Folding it into the heading keeps it visible without inventing a
+        # numbered list that would fight the document's own numbering.
+        if self.prefix:
+            self.buf.append((self.prefix + '  ', True, False, False))
+            self.prefix = None
+
+    def _in(self, name):
+        return any(name in c for c in self.divs)
+
+    def _synth_open(self, kind):
+        """A CSS figure/band group becomes a real table -- the only honest way
+        to carry a bar chart or a colour-coded band into a text document."""
+        self._flush()
+        self.table = {'caption': '', 'head': [], 'rows': [], 'synth': kind}
+
+    # ---- tags ------------------------------------------------------------
     def handle_starttag(self, tag, attrs):
-        c = self._class(attrs)
+        c = classes(attrs)
+        cs = ' '.join(c)
+
         if tag in ('style', 'script'):
             self.skip += 1
             return
         if self.skip:
             return
-        # The table of contents is kept, not skipped. In the web version it is
-        # a column of anchors; in Word it is the only navigation a reader gets,
-        # so it earns its place. Its <li>s already carry their own numbers, so
-        # they render as plain indented lines rather than an auto-numbered list
-        # that would print "1. 1 Purpose and scope".
-        if tag == 'nav':
-            self.in_nav += 1
-            return
 
-        if tag in ('h1', 'h2', 'h3'):
-            self._flush(); self.mode = tag
+        if tag == 'nav':
+            # The table of contents is kept, not skipped. In Word it is the
+            # only navigation a reader gets. Its items carry their own numbers,
+            # so they render as plain indented lines rather than an auto-
+            # numbered list that would print "1. 1 Purpose and scope".
+            self.in_nav += 1
+        elif tag == 'div':
+            self.divs.append(c)
+            if 'limits' in c or 'figs' in c:
+                self._synth_open('limits' if 'limits' in c else 'figs')
+            elif ('band' in c or 'fig' in c) and self.table is not None:
+                self.row = []
+                self.rowcls = next((x for x in c if x in BAND_COLOR), None)
+            elif 'pull' in c:
+                self._open('pull')          # text sits directly in the div
+            elif 'note' in c or 'panel' in c:
+                self._flush()
+        elif tag in ('h1', 'h2', 'h3', 'h4'):
+            self._heading(tag)
         elif tag == 'p':
-            self._flush()
-            if 'eyebrow' in c or c == 'h':
-                self.mode = 'eyebrow'
+            if 'mark' in c:
+                self._open('brand')
+            elif 'eyebrow' in c:
+                self._open('eyebrow')
+            elif 'standfirst' in c or 'lede' in c or 'sub' in c:
+                self._open('lede')
+            elif 'small' in c or 'muted' in c:
+                self._open('small')
+            elif self._in('note') or self._in('panel'):
+                self._open('notep')
             else:
-                self.mode = 'notep' if self.in_note else 'p'
+                self._open('p')
         elif tag in ('strong', 'b'):
             self.bold += 1
+        elif tag in ('em', 'i'):
+            self.italic += 1
         elif tag in ('code', 'span'):
-            # A stack, because the effect a </span> undoes depends on which
-            # class opened it. Decrementing unconditionally would let a plain
-            # <span> cancel the emphasis of an enclosing one.
-            if 'mono' in c or tag == 'code':
-                self.mono += 1; self.span_stack.append('mono')
-            elif c.split()[:1] == ['st']:
-                # Status pills ("Delivered", "Planned") are emphasis, not code
-                # -- setting them in Consolas would read as a literal value.
-                self.bold += 1; self.span_stack.append('bold')
-            else:
-                if c == 'name':
-                    self._flush(); self.mode = 'brand'
-                elif c == 'tag':
-                    self._flush(); self.mode = 'eyebrow'
-                self.span_stack.append(None)
-        elif tag == 'dl':
+            self._start_span(tag, c, cs)
+            return
+        elif tag == 'ul' or tag == 'ol':
             self._flush()
-            self.table = {'caption': '', 'head': [], 'rows': []}
-        elif tag in ('dt', 'dd'):
-            self.cell = []
-        elif tag == 'ul':
-            self._flush(); self.li = []
         elif tag == 'li':
-            self._flush(); self.mode = 'toc' if self.in_nav else 'li'
+            self._open('toc' if self.in_nav else 'li')
         elif tag == 'table':
             self._flush()
-            self.table = {'caption': '', 'head': [], 'rows': []}
+            self.table = {'caption': '', 'head': [], 'rows': [], 'synth': None}
         elif tag == 'caption':
-            self._flush(); self.mode = 'caption'
+            self._open('caption')
         elif tag == 'thead':
             self.in_head = True
         elif tag == 'tr':
             self.row = []
+            self.rowcls = None
         elif tag in ('td', 'th'):
             self.cell = []
-        elif tag == 'div':
-            # Track div depth only once inside a note, so the note's closing
-            # </div> is the one that ends it and not some inner wrapper.
-            if self.in_note:
-                self.note_depth += 1
-            elif 'note' in c.split():
-                self._flush()
-                self.in_note = True
-                self.note_depth = 1
+        elif tag == 'dl':
+            self._flush()
+            self.table = {'caption': '', 'head': [], 'rows': [], 'synth': 'dl'}
+        elif tag in ('dt', 'dd'):
+            self.cell = []
+        elif tag == 'footer':
+            self._flush()
         elif tag == 'br':
             self._run(' ')
+
+    def _start_span(self, tag, c, cs):
+        # A stack, because what a </span> undoes depends on the class that
+        # opened it. Decrementing unconditionally would let a plain <span>
+        # cancel the emphasis of an enclosing one.
+        if self.row is not None and self.table is not None \
+                and self.table['synth'] in ('limits', 'figs'):
+            self.cell = []                       # spans ARE the cells here
+            self.span_stack.append('cell')
+        elif 'mono' in c or tag == 'code':
+            self.mono += 1
+            self.span_stack.append('mono')
+        elif c[:1] == ['st']:
+            # Status pills ("Delivered", "Planned") are emphasis, not code --
+            # setting them in Consolas would read as a literal value.
+            self.bold += 1
+            self.span_stack.append('bold')
+        elif 'secnum' in c or ('n' in c and self._in('step')):
+            self._flush()
+            self.mode = 'prefix'
+            self.span_stack.append('prefix')
+        elif cs == 'name':
+            self._open('brand')
+            self.span_stack.append(None)
+        elif cs == 'tag':
+            self._open('eyebrow')
+            self.span_stack.append(None)
+        else:
+            self.span_stack.append(None)
 
     def handle_endtag(self, tag):
         if tag in ('style', 'script'):
@@ -142,63 +210,89 @@ class SpecParser(HTMLParser):
             return
         if self.skip:
             return
+
         if tag == 'nav':
             self._flush()
             self.in_nav = max(0, self.in_nav - 1)
             self.blocks.append(('pagebreak', []))
-            return
-
-        if tag in ('h1', 'h2', 'h3', 'p', 'li', 'caption'):
-            if tag == 'caption' and self.table is not None:
-                self.table['caption'] = ''.join(t for t, _, _ in self.buf).strip()
-                self.buf = []; self.mode = None
-            else:
-                self._flush()
+        elif tag == 'div':
+            self._end_div()
+        elif tag in ('h1', 'h2', 'h3', 'h4', 'p', 'li', 'footer'):
+            self._flush()
+        elif tag == 'caption':
+            if self.table is not None:
+                self.table['caption'] = ''.join(
+                    t for t, _, _, _ in self.buf).strip()
+            self.buf = []
+            self.mode = None
         elif tag in ('strong', 'b'):
             self.bold = max(0, self.bold - 1)
+        elif tag in ('em', 'i'):
+            self.italic = max(0, self.italic - 1)
         elif tag in ('code', 'span'):
-            eff = self.span_stack.pop() if self.span_stack else None
-            if eff == 'mono':
-                self.mono = max(0, self.mono - 1)
-            elif eff == 'bold':
-                self.bold = max(0, self.bold - 1)
-            elif self.mode in ('brand', 'eyebrow'):
-                self._flush()
-        elif tag == 'dt':
-            if self.table is not None and self.cell is not None:
-                self.row = [list(self.cell)]
-            self.cell = None
-        elif tag == 'dd':
-            if self.table is not None and self.cell is not None:
-                self.table['rows'].append((self.row or [[]]) + [list(self.cell)])
-            self.cell = None
-            self.row = None
-        elif tag == 'dl':
-            if self.table is not None:
-                self.blocks.append(('table', self.table))
-            self.table = None
+            self._end_span()
         elif tag in ('td', 'th'):
             if self.row is not None and self.cell is not None:
                 self.row.append(list(self.cell))
             self.cell = None
         elif tag == 'tr':
-            if self.table is not None and self.row:
-                if self.in_head:
-                    self.table['head'] = self.row
-                else:
-                    self.table['rows'].append(self.row)
-            self.row = None
+            self._end_row()
         elif tag == 'thead':
             self.in_head = False
-        elif tag == 'table':
-            if self.table is not None:
-                self.blocks.append(('table', self.table))
-            self.table = None
-        elif tag == 'div' and self.in_note:
-            self.note_depth -= 1
-            if self.note_depth <= 0:
-                self._flush()
-                self.in_note = False
+        elif tag in ('table', 'dl'):
+            self._end_table()
+        elif tag == 'dt':
+            if self.cell is not None:
+                self.row = [list(self.cell)]
+            self.cell = None
+        elif tag == 'dd':
+            if self.table is not None and self.cell is not None:
+                self.table['rows'].append(
+                    {'cells': (self.row or [[]]) + [list(self.cell)],
+                     'cls': None})
+            self.cell = None
+            self.row = None
+
+    def _end_span(self):
+        eff = self.span_stack.pop() if self.span_stack else None
+        if eff == 'mono':
+            self.mono = max(0, self.mono - 1)
+        elif eff == 'bold':
+            self.bold = max(0, self.bold - 1)
+        elif eff == 'cell':
+            if self.row is not None and self.cell is not None:
+                self.row.append(list(self.cell))
+            self.cell = None
+        elif eff == 'prefix':
+            self.prefix = ''.join(t for t, _, _, _ in self.buf).strip()
+            self.buf = []
+            self.mode = None
+        elif self.mode in ('brand', 'eyebrow'):
+            self._flush()
+
+    def _end_row(self):
+        if self.table is not None and self.row:
+            if self.in_head:
+                self.table['head'] = self.row
+            else:
+                self.table['rows'].append({'cells': self.row,
+                                           'cls': self.rowcls})
+        self.row = None
+        self.rowcls = None
+
+    def _end_table(self):
+        if self.table is not None:
+            self.blocks.append(('table', self.table))
+        self.table = None
+
+    def _end_div(self):
+        c = self.divs.pop() if self.divs else []
+        if 'limits' in c or 'figs' in c:
+            self._end_table()
+        elif ('band' in c or 'fig' in c) and self.table is not None:
+            self._end_row()
+        elif 'pull' in c or 'note' in c or 'panel' in c:
+            self._flush()
 
     def handle_data(self, data):
         if not self.skip:
@@ -208,114 +302,148 @@ class SpecParser(HTMLParser):
 with io.open(SRC, encoding='utf-8') as f:
     html = f.read()
 
-# The document title lives in <title>; take it before parsing the body.
 m = re.search(r'<title>([^<]*)</title>', html)
-doc_title = m.group(1).strip() if m else 'Specification'
+doc_title = m.group(1).strip() if m else 'Keel'
 
-p = SpecParser()
-p.feed(html)
-p._flush()
-blocks = p.blocks
+parser = DocParser()
+parser.feed(html)
+parser._flush()
+blocks = parser.blocks
 
 # --------------------------------------------------------------------------
 # Emit WordprocessingML.
+#
+# w:pPr and w:rPr are ordered sequences in the schema, not bags. Word forgives
+# a wrong order; LibreOffice and any validating reader do not, so everything
+# below is built in schema order rather than as convenient.
 # --------------------------------------------------------------------------
-ACCENT = '0E6C76'
-INK = '0B1920'
-MUTED = '4E6675'
-HEADBG = 'EEF3F5'
-
-def runs_xml(runs, base_size=20, color=None, force_bold=False):
-    # w:rPr is an ordered sequence in the schema (rFonts, b, color, sz, szCs),
-    # not a bag. Word forgives a wrong order; LibreOffice and any validating
-    # reader do not, so build it in schema order rather than as convenient.
+def runs_xml(runs, size=20, color=None, bold=False, italic=False):
     out = []
-    for text, bold, mono in runs:
+    for text, b, i, mono in runs:
         if not text:
             continue
-        props = ''
+        p = ''
         if mono:
-            props += '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>'
-        if bold or force_bold:
-            props += '<w:b/>'
+            p += '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>'
+        if b or bold:
+            p += '<w:b/>'
+        if i or italic:
+            p += '<w:i/>'
         if color:
-            props += '<w:color w:val="%s"/>' % color
-        props += '<w:sz w:val="%d"/><w:szCs w:val="%d"/>' % (base_size, base_size)
+            p += '<w:color w:val="%s"/>' % color
+        p += '<w:sz w:val="%d"/><w:szCs w:val="%d"/>' % (size, size)
         out.append('<w:r><w:rPr>%s</w:rPr><w:t xml:space="preserve">%s</w:t></w:r>'
-                   % (props, escape(text)))
+                   % (p, escape(text)))
     return ''.join(out) or '<w:r><w:t/></w:r>'
 
-def para(runs, style=None, size=20, color=None, bold=False, space_after=140):
-    ppr = ['<w:spacing w:after="%d" w:line="276" w:lineRule="auto"/>' % space_after]
-    if style:
-        ppr.insert(0, '<w:pStyle w:val="%s"/>' % style)
-    return ('<w:p><w:pPr>%s</w:pPr>%s</w:p>'
-            % (''.join(ppr), runs_xml(runs, size, color, bold)))
 
-def cell_xml(runs, width, header=False):
-    shade = ('<w:shd w:val="clear" w:color="auto" w:fill="%s"/>' % HEADBG) if header else ''
+def para(runs, style=None, size=20, color=None, bold=False, italic=False,
+         after=140, before=None, ind=None, bdr=None, shd=None):
+    p = ''
+    if style:
+        p += '<w:pStyle w:val="%s"/>' % style
+    if bdr:
+        p += ('<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" '
+              'w:color="%s"/></w:pBdr>' % bdr)
+    if shd:
+        p += '<w:shd w:val="clear" w:color="auto" w:fill="%s"/>' % shd
+    p += '<w:spacing %sw:after="%d" w:line="276" w:lineRule="auto"/>' % (
+        ('w:before="%d" ' % before) if before else '', after)
+    if ind:
+        p += '<w:ind w:left="%d" w:right="%d"/>' % (ind, ind)
+    return '<w:p><w:pPr>%s</w:pPr>%s</w:p>' % (
+        p, runs_xml(runs, size, color, bold, italic))
+
+
+def cell_xml(runs, width, header=False, bold=False, color=None, size=18):
+    shade = ('<w:shd w:val="clear" w:color="auto" w:fill="%s"/>' % HEADBG) \
+        if header else ''
     body = ('<w:p><w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>%s</w:p>'
-            % runs_xml(runs, 18, MUTED if header else None, header))
+            % runs_xml(runs, size, color or (MUTED if header else None),
+                       header or bold))
     return ('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>%s'
             '<w:tcMar><w:top w:w="60" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/>'
-            '<w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar>'
-            '</w:tcPr>%s</w:tc>' % (width, shade, body))
+            '<w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/>'
+            '</w:tcMar></w:tcPr>%s</w:tc>' % (width, shade, body))
+
 
 def table_xml(t):
-    cols = max([len(t['head'])] + [len(r) for r in t['rows']] + [1])
+    rows_in = t['rows']
+    cols = max([len(t['head'])] + [len(r['cells']) for r in rows_in] + [1])
     total = 9360
-    w = total // cols
-    borders = ('<w:tblBorders>'
-               + ''.join('<w:%s w:val="single" w:sz="4" w:space="0" w:color="C9D6DC"/>' % s
-                         for s in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
-               + '</w:tblBorders>')
-    grid = '<w:tblGrid>%s</w:tblGrid>' % ''.join('<w:gridCol w:w="%d"/>' % w for _ in range(cols))
+    synth = t['synth']
+    # A figure or band group reads as a label and its meaning: give the label
+    # column a fixed narrow width instead of an even split.
+    widths = ([2000] + [(total - 2000) // (cols - 1)] * (cols - 1)) \
+        if synth and cols > 1 else [total // cols] * cols
 
-    rows = []
+    borders = ('<w:tblBorders>' + ''.join(
+        '<w:%s w:val="single" w:sz="4" w:space="0" w:color="C9D6DC"/>' % s
+        for s in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
+        + '</w:tblBorders>')
+    grid = '<w:tblGrid>%s</w:tblGrid>' % ''.join(
+        '<w:gridCol w:w="%d"/>' % w for w in widths)
+
+    trs = []
     if t['head']:
         head = t['head'] + [[]] * (cols - len(t['head']))
-        cells = ''.join(cell_xml(c, w, True) for c in head)
         # tblHeader repeats the header row on every page, which is the whole
-        # reason long specification tables stay readable in print.
-        rows.append('<w:tr><w:trPr><w:tblHeader/></w:trPr>%s</w:tr>' % cells)
-    for r in t['rows']:
-        r = r + [[]] * (cols - len(r))
-        rows.append('<w:tr>%s</w:tr>' % ''.join(cell_xml(c, w) for c in r))
+        # reason long tables stay readable in print.
+        trs.append('<w:tr><w:trPr><w:tblHeader/></w:trPr>%s</w:tr>'
+                   % ''.join(cell_xml(c, widths[i], True)
+                             for i, c in enumerate(head)))
+    for r in rows_in:
+        cells = r['cells'] + [[]] * (cols - len(r['cells']))
+        col = BAND_COLOR.get(r['cls'] or '', None)
+        tcs = []
+        for i, c in enumerate(cells):
+            first = (i == 0)
+            tcs.append(cell_xml(
+                c, widths[i],
+                bold=bool(synth) and first,
+                color=col if first else None,
+                size=22 if (synth == 'figs' and first) else 18))
+        trs.append('<w:tr>%s</w:tr>' % ''.join(tcs))
 
     out = ''
     if t['caption']:
-        out += para([(t['caption'], False, False)], size=16, color=MUTED,
-                    bold=True, space_after=60)
+        out += para([(t['caption'], False, False, False)], size=16,
+                    color=MUTED, bold=True, after=60)
     out += ('<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/>%s'
             '<w:tblLayout w:type="fixed"/></w:tblPr>%s%s</w:tbl>'
-            % (total, borders, grid, ''.join(rows)))
+            % (total, borders, grid, ''.join(trs)))
     out += '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>'
     return out
+
 
 body = []
 for kind, payload in blocks:
     if kind == 'table':
         body.append(table_xml(payload))
     elif kind == 'brand':
-        body.append(para(payload, None, 40, ACCENT, True, 40))
+        body.append(para(payload, None, 40, ACCENT, True, after=40))
     elif kind == 'h1':
-        body.append(para(payload, 'Title', 56, INK, True, 160))
+        body.append(para(payload, 'Title', 56, INK, True, after=160))
     elif kind == 'h2':
-        body.append(para(payload, 'Heading1', 30, ACCENT, True, 120))
+        body.append(para(payload, 'Heading1', 30, ACCENT, True, after=120))
     elif kind == 'h3':
-        body.append(para(payload, 'Heading2', 24, INK, True, 100))
+        body.append(para(payload, 'Heading2', 24, INK, True, after=100))
+    elif kind == 'h4':
+        body.append(para(payload, 'Heading3', 21, INK, True, after=80))
     elif kind == 'eyebrow':
-        body.append(para(payload, None, 16, ACCENT, True, 60))
+        body.append(para(payload, None, 16, ACCENT, True, after=60))
+    elif kind == 'lede':
+        body.append(para(payload, None, 24, MUTED, after=180))
+    elif kind == 'small':
+        body.append(para(payload, None, 17, MUTED, after=140))
+    elif kind == 'pull':
+        body.append(para(payload, None, 24, ACCENT, italic=True,
+                         after=200, before=160, ind=340))
     elif kind == 'notep':
-        # A note is a callout on the web page; without the border and tint it
+        # A note is a callout on the web page; without the rule and tint it
         # would flatten into ordinary body text and lose its emphasis here.
-        body.append('<w:p><w:pPr>'
-                    '<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" '
-                    'w:color="%s"/></w:pBdr>'
-                    '<w:shd w:val="clear" w:color="auto" w:fill="F2F7F8"/>'
-                    '<w:spacing w:before="120" w:after="160"/>'
-                    '<w:ind w:left="200" w:right="200"/></w:pPr>%s</w:p>'
-                    % (ACCENT, runs_xml(payload, 19)))
+        body.append(para(payload, None, 19, after=160, before=120,
+                         ind=200, bdr=ACCENT, shd='F2F7F8'))
     elif kind == 'pagebreak':
         body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
     elif kind == 'toc':
@@ -325,89 +453,93 @@ for kind, payload in blocks:
     elif kind == 'li':
         body.append('<w:p><w:pPr><w:pStyle w:val="ListParagraph"/>'
                     '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
-                    '<w:spacing w:after="60"/></w:pPr>%s</w:p>' % runs_xml(payload, 20))
+                    '<w:spacing w:after="60"/></w:pPr>%s</w:p>'
+                    % runs_xml(payload, 20))
     else:
         body.append(para(payload))
 
 document = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-  '<w:body>' + ''.join(body) +
-  '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
-  '<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" '
-  'w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
-  '</w:body></w:document>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    '<w:body>' + ''.join(body) +
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+    '<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" '
+    'w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+    '</w:body></w:document>')
 
 styles = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-  '<w:docDefaults><w:rPrDefault><w:rPr>'
-  '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'
-  '<w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="' + INK + '"/>'
-  '</w:rPr></w:rPrDefault></w:docDefaults>'
-  '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
-  '<w:name w:val="Normal"/></w:style>'
-  '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>'
-  '<w:basedOn w:val="Normal"/><w:qFormat/>'
-  '<w:rPr><w:b/><w:sz w:val="56"/><w:color w:val="' + INK + '"/></w:rPr></w:style>'
-  '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
-  '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
-  '<w:pPr>'
-  '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="9FB3BC"/></w:pBdr>'
-  '<w:spacing w:before="320"/><w:outlineLvl w:val="0"/></w:pPr>'
-  '<w:rPr><w:b/><w:sz w:val="30"/><w:color w:val="' + ACCENT + '"/></w:rPr></w:style>'
-  '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/>'
-  '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
-  '<w:pPr><w:spacing w:before="240"/><w:outlineLvl w:val="1"/></w:pPr>'
-  '<w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>'
-  '<w:style w:type="paragraph" w:styleId="ListParagraph">'
-  '<w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/>'
-  '<w:pPr><w:ind w:left="425"/></w:pPr></w:style>'
-  '</w:styles>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    '<w:docDefaults><w:rPrDefault><w:rPr>'
+    '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'
+    '<w:color w:val="' + INK + '"/><w:sz w:val="20"/><w:szCs w:val="20"/>'
+    '</w:rPr></w:rPrDefault></w:docDefaults>'
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
+    '<w:name w:val="Normal"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>'
+    '<w:basedOn w:val="Normal"/><w:qFormat/>'
+    '<w:rPr><w:b/><w:color w:val="' + INK + '"/><w:sz w:val="56"/></w:rPr></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
+    '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>'
+    '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="9FB3BC"/></w:pBdr>'
+    '<w:spacing w:before="320"/><w:outlineLvl w:val="0"/></w:pPr>'
+    '<w:rPr><w:b/><w:color w:val="' + ACCENT + '"/><w:sz w:val="30"/></w:rPr></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/>'
+    '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
+    '<w:pPr><w:spacing w:before="240"/><w:outlineLvl w:val="1"/></w:pPr>'
+    '<w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/>'
+    '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
+    '<w:pPr><w:spacing w:before="200"/><w:outlineLvl w:val="2"/></w:pPr>'
+    '<w:rPr><w:b/><w:sz w:val="21"/></w:rPr></w:style>'
+    '<w:style w:type="paragraph" w:styleId="ListParagraph">'
+    '<w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/>'
+    '<w:pPr><w:ind w:left="425"/></w:pPr></w:style>'
+    '</w:styles>')
 
 numbering = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-  '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
-  '<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/>'
-  '<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="425" w:hanging="284"/></w:pPr>'
-  '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr>'
-  '</w:lvl></w:abstractNum>'
-  '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">'
+    '<w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/>'
+    '<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="425" w:hanging="284"/></w:pPr>'
+    '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr>'
+    '</w:lvl></w:abstractNum>'
+    '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>')
 
 core = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<cp:coreProperties '
-  'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
-  'xmlns:dc="http://purl.org/dc/elements/1.1/">'
-  '<dc:title>' + escape(doc_title) + '</dc:title>'
-  '<dc:subject>Product Specification</dc:subject>'
-  '</cp:coreProperties>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<cp:coreProperties '
+    'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+    'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+    '<dc:title>' + escape(doc_title) + '</dc:title>'
+    '<dc:subject>Keel</dc:subject>'
+    '</cp:coreProperties>')
 
 content_types = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-  '<Default Extension="xml" ContentType="application/xml"/>'
-  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-  '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-  '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
-  '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
-  '</Types>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+    '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+    '</Types>')
 
 rels = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
-  '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
-  '</Relationships>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+    '</Relationships>')
 
 doc_rels = (
-  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-  '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
-  '</Relationships>')
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
+    '</Relationships>')
 
 os.makedirs(os.path.dirname(OUT) or '.', exist_ok=True)
 with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -419,6 +551,6 @@ with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('word/styles.xml', styles)
     z.writestr('word/numbering.xml', numbering)
 
-tables = sum(1 for k, _ in blocks if k == 'table')
 print('blocks: %d  tables: %d  -> %s (%d bytes)'
-      % (len(blocks), tables, OUT, os.path.getsize(OUT)))
+      % (len(blocks), sum(1 for k, _ in blocks if k == 'table'),
+         OUT, os.path.getsize(OUT)))

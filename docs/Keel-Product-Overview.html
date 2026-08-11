@@ -1,0 +1,648 @@
+<title>Keel — the operations record your plant can prove</title>
+<style>
+  :root {
+    --ground:   #F7F9FA;
+    --surface:  #FFFFFF;
+    --surface-2:#EFF4F6;
+    --ink:      #0C1A21;
+    --ink-soft: #24404E;
+    --muted:    #52697A;
+    --faint:    #7B909E;
+    --rule:     #DCE5EA;
+    --rule-soft:#EAF0F3;
+    --accent:      #0E6C76;
+    --accent-deep: #084F57;
+    --accent-soft: #E2F0F1;
+    --accent-line: #B4D9DC;
+    --alert:  #8A6200;  --alert-bg:  #FCF3DA;  --alert-line:  #E8D69C;
+    --action: #B0520B;  --action-bg: #FCEBDB;  --action-line: #EFC29A;
+    --spec:   #A81E1E;  --spec-bg:   #FBE4E4;  --spec-line:   #EDB4B4;
+    --good:   #16713F;  --good-bg:   #E7F4EC;  --good-line:   #B6DEC6;
+
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
+            Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --shadow: 0 1px 2px rgba(12,26,33,.05), 0 8px 24px rgba(12,26,33,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:   #08131A;
+      --surface:  #0E1F27;
+      --surface-2:#14282F;
+      --ink:      #E6EFF2;
+      --ink-soft: #C2D5DD;
+      --muted:    #93AAB6;
+      --faint:    #6E8794;
+      --rule:     #20343D;
+      --rule-soft:#182C34;
+      --accent:      #4FBAC4;
+      --accent-deep: #7FD3DB;
+      --accent-soft: #0F3138;
+      --accent-line: #1C4C55;
+      --alert:  #DCBB55; --alert-bg:  #2E2609; --alert-line:  #52430E;
+      --action: #E79355; --action-bg: #35200D; --action-line: #5E3816;
+      --spec:   #EA6E6E; --spec-bg:   #371717; --spec-line:   #612626;
+      --good:   #5FC48D; --good-bg:   #0E2E1D; --good-line:   #1B5033;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#08131A; --surface:#0E1F27; --surface-2:#14282F;
+    --ink:#E6EFF2; --ink-soft:#C2D5DD; --muted:#93AAB6; --faint:#6E8794;
+    --rule:#20343D; --rule-soft:#182C34;
+    --accent:#4FBAC4; --accent-deep:#7FD3DB; --accent-soft:#0F3138; --accent-line:#1C4C55;
+    --alert:#DCBB55; --alert-bg:#2E2609; --alert-line:#52430E;
+    --action:#E79355; --action-bg:#35200D; --action-line:#5E3816;
+    --spec:#EA6E6E; --spec-bg:#371717; --spec-line:#612626;
+    --good:#5FC48D; --good-bg:#0E2E1D; --good-line:#1B5033;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 0 24px 100px; }
+  p { margin: 0 0 18px; max-width: 68ch; }
+  strong { font-weight: 650; }
+  em { font-style: italic; }
+
+  /* ---------- masthead ---------- */
+  .mast {
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+    margin-bottom: 56px;
+  }
+  .mast .inner { max-width: 840px; margin: 0 auto; padding: 56px 24px 44px; }
+  .mark {
+    font-size: 13px; font-weight: 700; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--accent); margin: 0 0 22px;
+  }
+  h1 {
+    font-size: clamp(2.1rem, 5.2vw, 3.15rem);
+    line-height: 1.06;
+    letter-spacing: -.035em;
+    font-weight: 750;
+    margin: 0 0 20px;
+    text-wrap: balance;
+  }
+  .standfirst {
+    font-size: clamp(1.05rem, 2.1vw, 1.24rem);
+    color: var(--ink-soft);
+    line-height: 1.5;
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  /* ---------- sections ---------- */
+  section { margin-bottom: 60px; }
+  .sechead { display: flex; gap: 16px; align-items: baseline; margin-bottom: 22px; }
+  .secnum {
+    font-family: var(--mono);
+    font-size: 12px; font-weight: 700;
+    color: var(--accent);
+    letter-spacing: .1em;
+    flex: 0 0 auto;
+    padding-top: 6px;
+  }
+  h2 {
+    font-size: clamp(1.4rem, 3vw, 1.72rem);
+    letter-spacing: -.024em;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1.18;
+    text-wrap: balance;
+  }
+  h3 {
+    font-size: 1.06rem; font-weight: 660; margin: 32px 0 10px;
+    letter-spacing: -.012em;
+  }
+  .lede { font-size: 1.08rem; color: var(--ink-soft); }
+
+  /* ---------- panels ---------- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 26px 28px;
+    box-shadow: var(--shadow);
+    margin: 26px 0;
+  }
+  .panel > :last-child { margin-bottom: 0; }
+  .panel.accent { border-color: var(--accent-line); background: var(--accent-soft); }
+  .eyebrow {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .13em;
+    text-transform: uppercase; color: var(--faint); margin: 0 0 14px;
+  }
+
+  /* ---------- the flow ---------- */
+  .step { display: flex; gap: 20px; padding: 22px 0; border-top: 1px solid var(--rule-soft); }
+  .step:first-of-type { border-top: 0; }
+  .step .n {
+    flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent); color: #fff;
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums;
+  }
+  :root[data-theme="dark"] .step .n,
+  :root:not([data-theme="light"]) .step .n { color: #06171B; }
+  @media (prefers-color-scheme: light) { .step .n { color: #fff; } }
+  .step h4 { margin: 4px 0 6px; font-size: 1.08rem; font-weight: 660; letter-spacing: -.01em; }
+  .step p { margin: 0 0 8px; color: var(--ink-soft); }
+  .step p:last-child { margin-bottom: 0; }
+
+  /* ---------- limit diagram ---------- */
+  .limits { margin: 8px 0 4px; }
+  .band {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    gap: 14px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .band .tag {
+    font-size: 11px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 20px; text-align: center; border: 1px solid;
+  }
+  .band .bar { height: 30px; border-radius: 6px; border: 1px solid; display: flex;
+               align-items: center; padding: 0 14px; font-size: 14px; }
+  .t-good .tag,.t-good .bar { background: var(--good-bg); color: var(--good); border-color: var(--good-line); }
+  .t-alert .tag,.t-alert .bar { background: var(--alert-bg); color: var(--alert); border-color: var(--alert-line); }
+  .t-action .tag,.t-action .bar { background: var(--action-bg); color: var(--action); border-color: var(--action-line); }
+  .t-spec .tag,.t-spec .bar { background: var(--spec-bg); color: var(--spec); border-color: var(--spec-line); }
+
+  /* ---------- rules list ---------- */
+  .rules { list-style: none; padding: 0; margin: 0; }
+  .rules li {
+    padding: 16px 0 16px 34px;
+    border-top: 1px solid var(--rule-soft);
+    position: relative;
+    color: var(--ink-soft);
+  }
+  .rules li:first-child { border-top: 0; }
+  .rules li::before {
+    content: "";
+    position: absolute; left: 4px; top: 24px;
+    width: 12px; height: 12px;
+    border: 2px solid var(--accent);
+    border-radius: 3px;
+  }
+  .rules b { color: var(--ink); font-weight: 650; }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x: auto; margin: 22px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  th {
+    text-align: left; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--faint); font-weight: 700; padding: 10px 14px 10px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  td { padding: 13px 14px 13px 0; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child, th:first-child { padding-left: 0; }
+  .yes { color: var(--good); font-weight: 650; }
+  .later { color: var(--muted); }
+
+  /* ---------- figures ---------- */
+  .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 18px; margin: 26px 0; }
+  .fig {
+    background: var(--surface); border: 1px solid var(--rule);
+    border-radius: 10px; padding: 20px; box-shadow: var(--shadow);
+  }
+  .fig .v {
+    font-size: 2rem; font-weight: 750; letter-spacing: -.04em;
+    color: var(--accent); display: block; line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .fig .l { font-size: 13.5px; color: var(--muted); display: block; margin-top: 9px; line-height: 1.35; }
+
+  .pull {
+    border-left: 3px solid var(--accent);
+    padding: 4px 0 4px 22px;
+    margin: 30px 0;
+    font-size: 1.16rem;
+    line-height: 1.5;
+    color: var(--ink);
+    letter-spacing: -.012em;
+  }
+  .mono { font-family: var(--mono); font-size: .9em; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14.5px; }
+
+  footer {
+    border-top: 1px solid var(--rule);
+    padding-top: 26px; margin-top: 20px;
+    color: var(--faint); font-size: 14px;
+  }
+
+  @media (max-width: 620px) {
+    body { font-size: 16px; }
+    .band { grid-template-columns: 88px 1fr; }
+    .step { gap: 14px; }
+  }
+  @media print {
+    :root { --ground:#fff; --surface:#fff; --shadow:none; }
+    body { font-size: 11pt; }
+    .mast { margin-bottom: 28px; }
+    section { margin-bottom: 30px; break-inside: avoid; }
+    .panel, .fig { break-inside: avoid; }
+  }
+</style>
+
+<div class="mast">
+  <div class="inner">
+    <p class="mark">Keel</p>
+    <h1>The operations record your plant can actually prove.</h1>
+    <p class="standfirst">
+      An operator writes down what a piece of equipment was doing. Someone else
+      checks it and signs. Years later, you can prove exactly what was written,
+      by whom, and when — to an auditor, an insurer, or an investigator.
+    </p>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">01</span>
+      <h2>The problem is not that people forget to write things down</h2>
+    </div>
+    <p class="lede">
+      It is that the writing down happens in three places at once, and none of
+      them can be trusted six months later.
+    </p>
+    <p>
+      A shift logbook in a ring binder. A spreadsheet on a shared drive that
+      somebody re-sorted last March. A round sheet that gets filled in at the
+      end of the shift, from memory, because it was raining at 3am. Each is
+      defensible on its own. Together they cannot answer the four questions
+      that get asked after something goes wrong:
+    </p>
+    <div class="panel">
+      <p class="eyebrow">The four questions</p>
+      <p style="margin-bottom:10px"><strong>What protection was bypassed at the time?</strong></p>
+      <p style="margin-bottom:10px"><strong>When was that safety device last proved to work?</strong></p>
+      <p style="margin-bottom:10px"><strong>What was already known to be wrong with the equipment?</strong></p>
+      <p style="margin:0"><strong>What else had gone abnormal that week — and who knew?</strong></p>
+    </div>
+    <p>
+      Keel is built so that all four have an answer, and the answer holds up
+      when somebody hostile examines it.
+    </p>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">02</span>
+      <h2>How it works, start to finish</h2>
+    </div>
+
+    <div class="step">
+      <span class="n">1</span>
+      <div>
+        <h4>An operator records a round</h4>
+        <p>
+          They pick the equipment and the round; the form appears. It is the
+          version of that round <em>currently in force</em> — so what they are
+          asked for is what the plant currently requires, not a photocopy from
+          two years ago.
+        </p>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="n">2</span>
+      <div>
+        <h4>The system judges the reading, not the person</h4>
+        <p>
+          Every number is compared against three separate limits the moment it
+          is saved. Most systems have one range, and then cannot tell a slow
+          drift from a genuine excursion.
+        </p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <p class="eyebrow">Three tiers, three different consequences</p>
+      <div class="limits">
+        <div class="band t-good">
+          <span class="tag">Normal</span>
+          <span class="bar">Recorded. Nothing else happens.</span>
+        </div>
+        <div class="band t-alert">
+          <span class="tag">Alert</span>
+          <span class="bar">Watch the trend. Nothing is required of the operator.</span>
+        </div>
+        <div class="band t-action">
+          <span class="tag">Action</span>
+          <span class="bar">A documented response is expected, and chased.</span>
+        </div>
+        <div class="band t-spec">
+          <span class="tag">Out of spec</span>
+          <span class="bar">A deviation is raised automatically. It must be closed.</span>
+        </div>
+      </div>
+      <p class="small muted" style="margin-top:16px;margin-bottom:0">
+        The operator's screen warns them as they type — but the verdict written
+        onto the record is the system's, measured against the limits that were
+        in force at that exact moment.
+      </p>
+    </div>
+
+    <div class="step">
+      <span class="n">3</span>
+      <div>
+        <h4>Two people sign it</h4>
+        <p>
+          The person who took the reading signs <em>Performed By</em>. Someone
+          else signs <em>Verified By</em>. Signing asks for a password again,
+          because a signature with only one identity check is not a signature.
+        </p>
+        <p><strong>You cannot verify your own work. The system refuses.</strong></p>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="n">4</span>
+      <div>
+        <h4>Corrections never erase anything</h4>
+        <p>
+          Got it wrong? A correction writes a <strong>new</strong> record and
+          keeps the old one, marked as amended, linked to its replacement, with
+          your reason. Both stay readable forever.
+        </p>
+        <p>
+          There is no edit button anywhere in Keel that changes what a record
+          said. Not for an operator, not for a manager, not for an
+          administrator.
+        </p>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="n">5</span>
+      <div>
+        <h4>The shift handover is already written</h4>
+        <p>
+          By the end of a shift, Keel has been collecting what happened all
+          along: readings outside limits, incomplete rounds, open deviations,
+          active bypasses. The outgoing operator adds their <em>judgement</em> —
+          the part no system can collect — and signs.
+        </p>
+        <p>
+          The incoming operator then reads <strong>each item individually</strong>
+          and signs to accept. They cannot accept while anything is unread. A
+          one-sided log entry is not a handover.
+        </p>
+      </div>
+    </div>
+
+    <div class="step">
+      <span class="n">6</span>
+      <div>
+        <h4>Anything can be produced on demand</h4>
+        <p>
+          Reports scoped to the equipment, the round and the dates you care
+          about — on screen, as PDF, as Excel, as CSV. Any single record prints
+          as the form an inspector is handed: every signature with its printed
+          name, the time, and what the signature <em>meant</em>, with the full
+          audit trail attached.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">03</span>
+      <h2>The rules nobody can break — including us</h2>
+    </div>
+    <p class="lede">
+      This is the part that matters, and it is the part most systems get wrong.
+    </p>
+    <p>
+      In Keel the rules are enforced by the database itself, not by the screens.
+      That is a technical detail with a very practical consequence: the answer is
+      the same whether somebody clicks a button, types a web address directly,
+      or asks an administrator to do it for them. There is no back door, because
+      there is nowhere to put one.
+    </p>
+
+    <ul class="rules">
+      <li><b>A record is never overwritten.</b> Corrections create a new record and preserve the old one.</li>
+      <li><b>Nothing is ever deleted.</b> Not a record, not a person, not a piece of equipment.</li>
+      <li><b>Nobody checks their own work.</b> Not a reading, not a deviation they investigated, not their own identity, not a form they designed.</li>
+      <li><b>A username, once issued, can never be reused.</b> A signature from 2027 still identifies exactly one person in 2037.</li>
+      <li><b>Only a <em>passed</em> test restarts a safety device's clock.</b> A failed test proves it was not working; the device stays overdue.</li>
+      <li><b>A protection cannot be bypassed</b> without a written compensating measure, an expiry, and a second person's signature.</li>
+      <li><b>The audit trail cannot be switched off.</b> There is no setting for it.</li>
+    </ul>
+
+    <div class="pull">
+      Every one of those is a refusal built into the foundations. We could not
+      disable them for you if you asked — and that is precisely why your
+      auditor should believe them.
+    </div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">04</span>
+      <h2>What makes it different</h2>
+    </div>
+
+    <h3>Your engineer owns the configuration, not a consultant</h3>
+    <p>
+      Equipment, parameters, limits, rounds, shifts and roles are all editable
+      by your own people through the screens — and every one of them also has a
+      plain-text form that can be version-controlled, compared between sites,
+      and promoted from test to live. The single most common complaint about
+      every system in this category is that changing anything requires the
+      vendor. Here it does not.
+    </p>
+
+    <h3>Forms are versioned, so history stays honest</h3>
+    <p>
+      Change a round and you create a <em>new version</em> — reviewed and
+      published by a second person. Every reading stays bound to the version it
+      was captured under, so a record from 2027 renders with 2027's labels,
+      units and limits forever. Nothing you do today can quietly rewrite what
+      last year's records appear to say.
+    </p>
+
+    <h3>Offline that provably works</h3>
+    <p>
+      The field app records with no network at all and shows a visible ledger:
+      what is waiting, how old the oldest item is, when it last synced, and why
+      anything was refused. We test it by capturing 120 readings offline,
+      killing the app, restarting, syncing, and then syncing the whole lot
+      <em>again</em> — nothing lost, nothing duplicated.
+    </p>
+
+    <h3>You can leave, and we make that easy</h3>
+    <p>
+      Keel produces a complete regulatory copy — every record, the entire audit
+      trail, every form version and every signature — in a sealed bundle that an
+      inspector can verify <strong>on a laptop with no network, no database, and
+      nothing installed</strong>. If it has been altered by so much as one
+      character, the verification fails and names the row. That same bundle is
+      your exit route if you ever stop being our customer.
+    </p>
+
+    <h3>Before you tighten a limit, see what it would have done</h3>
+    <p>
+      Propose a new limit and Keel replays it against readings you have already
+      taken: how many more excursions you would have had, on which equipment, on
+      which shift, and how much extra paperwork it would have created. It turns
+      limit-setting from an argument into a measurement.
+    </p>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">05</span>
+      <h2>Built to a standard, and specific about which</h2>
+    </div>
+    <p>
+      Twenty-six individual clauses are implemented by name in the code, each
+      with the reason recorded beside it:
+    </p>
+    <div class="tablewrap">
+      <table>
+        <tbody>
+          <tr><td style="width:38%"><strong>21 CFR Part 11</strong><br><span class="small muted">FDA electronic records &amp; signatures</span></td>
+              <td>Audit trails, signature manifestations, identity verification, unique and non-reusable IDs, two identity components, reporting of attempted misuse</td></tr>
+          <tr><td><strong>EU GMP Annex 11</strong><br><span class="small muted">Computerised systems</span></td>
+              <td>Independent verification, documented reason for every change, records of who accessed the system</td></tr>
+          <tr><td><strong>IEC 61511</strong><br><span class="small muted">Functional safety</span></td>
+              <td>Proof-test records, as-found condition, test coverage, next-due driven by the result</td></tr>
+          <tr><td><strong>OSHA PSM 1910.119(j)</strong><br><span class="small muted">Mechanical integrity</span></td>
+              <td>The inspection record field-for-field; deficiencies corrected before further use, or operation authorised with compensating measures</td></tr>
+          <tr><td><strong>49 CFR 192.631</strong><br><span class="small muted">Control room management</span></td>
+              <td>Recorded shift changes and defined handover content</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel accent">
+      <p class="eyebrow">What we do not claim</p>
+      <p style="margin:0">
+        No software is "compliant" on its own — a regulated plant validates the
+        system in its own environment, for its own use. What we provide is a
+        system built to make that validation short: the requirements are
+        traceable to the code, the tests are yours to run in your own tenant,
+        and every design decision has a written reason. We would rather tell you
+        that now than have your QA manager discover it later.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">06</span>
+      <h2>Engineered, not assembled</h2>
+    </div>
+    <div class="figs">
+      <div class="fig"><span class="v">750+</span><span class="l">Automated checks that run before any release</span></div>
+      <div class="fig"><span class="v">9</span><span class="l">Independent test suites, all green</span></div>
+      <div class="fig"><span class="v">71</span><span class="l">Rules the database refuses to break</span></div>
+      <div class="fig"><span class="v">26</span><span class="l">Regulatory clauses implemented by name</span></div>
+    </div>
+    <p>
+      Among those checks are the ones that matter to you: tamper with a stored
+      record and the verification names the row. Try to sign for your own work
+      and it is refused. Take a reading outside limits, correct it, and confirm
+      the original is still readable. A night shift on the clock-change weekend
+      is nine hours, and no round is falsely reported as missed.
+    </p>
+    <p class="small muted">
+      These are not aspirations in a document. They are executable tests, and
+      they run every time the software is built.
+    </p>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">07</span>
+      <h2>What is ready today</h2>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th style="width:52%">Capability</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Operator rounds and structured data capture</td><td class="yes">Ready</td></tr>
+          <tr><td>Three-tier limits with automatic classification</td><td class="yes">Ready</td></tr>
+          <tr><td>Electronic signatures and review workflow</td><td class="yes">Ready</td></tr>
+          <tr><td>Corrections that preserve the original</td><td class="yes">Ready</td></tr>
+          <tr><td>Shift handover with dual signature and item-by-item cross-check</td><td class="yes">Ready</td></tr>
+          <tr><td>Bypass &amp; override register</td><td class="yes">Ready</td></tr>
+          <tr><td>Proof-test records</td><td class="yes">Ready</td></tr>
+          <tr><td>Mechanical integrity inspections and deficiencies</td><td class="yes">Ready</td></tr>
+          <tr><td>Deviation management</td><td class="yes">Ready</td></tr>
+          <tr><td>Reports — screen, PDF, Excel, CSV</td><td class="yes">Ready</td></tr>
+          <tr><td>Sealed regulatory export with offline verification</td><td class="yes">Ready</td></tr>
+          <tr><td>Plant setup, users, roles and devices</td><td class="yes">Ready</td></tr>
+          <tr><td>Form builder with two-person publishing</td><td class="yes">Ready</td></tr>
+          <tr><td>Limit replay against historical readings</td><td class="yes">Ready</td></tr>
+          <tr><td>Offline field app for phones and rugged tablets</td><td class="later">Sync engine proven; operator screens in build</td></tr>
+          <tr><td>Live data from the plant historian (OPC UA, Sparkplug)</td><td class="later">Data model and safeguards built; connectors to follow</td></tr>
+          <tr><td>Natural-language assistant over your own records</td><td class="later">Query layer and safeguards built; awaiting language model</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">
+      We would rather show you this table than let you find the gaps yourself.
+      Everything marked ready has been used end-to-end and is covered by
+      automated tests you are welcome to watch run.
+    </p>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <span class="secnum">08</span>
+      <h2>How a pilot works</h2>
+    </div>
+    <p>
+      Keel runs on a single server, on your premises or ours. It is one
+      installation with one command, and it opens no inbound connection into
+      your control system — a point worth raising with whoever runs your OT
+      security review, because it is usually the question that decides these
+      things.
+    </p>
+    <div class="panel">
+      <p class="eyebrow">A realistic first month</p>
+      <p><strong>Week 1 —</strong> we load one area of your plant: the equipment
+        list, the parameters you already record, and your existing round sheets
+        turned into forms. You review them.</p>
+      <p><strong>Week 2 —</strong> one crew records real rounds alongside your
+        current paper. Nothing is switched off.</p>
+      <p><strong>Week 3 —</strong> shift handover goes live for that area. This
+        is the week people stop wanting to go back.</p>
+      <p style="margin:0"><strong>Week 4 —</strong> we produce a month of reports
+        and a sealed export, and your QA team verifies it themselves on a laptop
+        with the network unplugged.</p>
+    </div>
+    <p>
+      At the end of it you own the data outright and can take it with you in an
+      open, documented format. We think that is the right way to earn a second
+      month.
+    </p>
+  </section>
+
+  <footer>
+    <p style="margin:0 0 6px"><strong>Keel</strong> — industrial operations logbook.
+      Shift handover, operator rounds and structured capture for
+      continuous-process plants.</p>
+    <p style="margin:0" class="small">
+      Prepared for discussion. Figures in this document describe the software as
+      built and tested; no customer data is represented.
+    </p>
+  </footer>
+</div>
