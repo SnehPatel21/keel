@@ -6,6 +6,25 @@ data capture for continuous-process plants â€” with records an inspector ac
 Beachhead vertical: chemical / oil & gas / refining.
 Targets: multi-tenant cloud SaaS **and** single-VM on-premise, same codebase.
 
+**One sentence:** somebody writes down what a piece of equipment was doing,
+somebody else checks it and signs, and afterwards you can prove exactly what
+was written, by whom and when — to a regulator's satisfaction.
+
+Everything else exists to make those three things trustworthy. The rules live
+in the database, not in the screens, so a hidden button and a hand-typed URL
+fail identically:
+
+* A correction writes a **new** record. The original is kept and marked
+  `AMENDED`. There is no edit button anywhere that changes what a record said.
+* Nobody verifies their own work, closes a deviation they investigated,
+  verifies their own identity, or approves a template version they wrote.
+* A username, once issued, is never reused. People, equipment and pick-list
+  options are deactivated, never deleted.
+* Only a **passed** proof test restarts its interval.
+* A protection cannot be bypassed without a written compensating measure and
+  an expiry.
+* The audit trail cannot be switched off. There is no flag.
+
 The full product and engineering plan lives outside this repo at
 `~/.claude/plans/hey-i-want-build-atomic-dawn.md`.
 
@@ -42,9 +61,25 @@ The full product and engineering plan lives outside this repo at
 | 17b. Role-gated pages + Excel/CSV/PDF export | **done**, asserted both ways: the operator gets 403, the supervisor gets 200 |
 | 17c. Console redesign: sidebar, light default, plain-English labels | **done** |
 | 17d. Plant setup: equipment, parameters, units, pick lists with add/edit | **done**, 35-check end-to-end incl. creating both from the browser |
+| 17e. People, roles and devices | **done** — usernames never reused, identity verified by somebody else, a device token shown once |
+| 17f. Shift handover UI | **done** — auto-composed, two signatures, per-item cross-check, blocking exceptions |
+| 17g. Process safety UI: overrides, proof tests, MI inspections, deviations | **done** — the registers the handover has always blocked on |
+| 17h. Template builder: draft → review → publish | **done** — the author cannot approve their own version, and the database is what refuses |
+| 17i. Scoped reports + an in-product guide | **done** — filters by equipment, round and severity; `/guide` explains the product per person |
+| 18. Deployment | **done** — `deploy/` builds an isolated Docker stack with migrations, health-gated rollout and rollback |
+| 19. Mobile app rebuild | not started — still a sync harness with one field and no sign-in |
 
 Run everything with `.\scripts\test-all.ps1` (add `-Recreate` to rebuild the
-database first).
+database first). **Nine suites, 64 console checks.**
+
+### What is deliberately not built
+
+| | |
+|---|---|
+| **The mobile app** | It proves the offline sync protocol and nothing else: one field, no sign-in, no template-driven forms. Everything an operator would need on a device exists on the server; none of it is on the phone yet. |
+| **Live plant data** | The Edge Collector's logic, provenance model and gap detection are built and tested. The OPC UA and MQTT transports are not. |
+| **PDF/A rendering** | Reports print to PDF from the browser, which is honest and editable. The archival PDF/A pipeline needs Gotenberg. |
+| **AI assistant** | The tool layer, guardrails and eval harness exist. Nothing is wired to a model endpoint. |
 
 ---
 
