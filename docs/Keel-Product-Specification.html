@@ -1,0 +1,731 @@
+<title>Keel — Product Specification</title>
+<style>
+  :root {
+    --ground:#F6F8F9; --surface:#FFFFFF; --surface-2:#EEF3F5; --surface-3:#E4ECEF;
+    --ink:#0B1920; --ink-soft:#223D4A; --muted:#4E6675; --faint:#78909E;
+    --rule:#D9E3E8; --rule-soft:#E9EFF2; --rule-hard:#B9C9D1;
+    --accent:#0E6C76; --accent-deep:#084F57; --accent-soft:#E1EFF0; --accent-line:#AFD6DA;
+    --alert:#8A6200; --alert-bg:#FCF3DA;
+    --action:#B0520B; --action-bg:#FCEBDB;
+    --spec:#A81E1E; --spec-bg:#FBE4E4;
+    --good:#16713F; --good-bg:#E6F4EB;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"Cascadia Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:#071218; --surface:#0D1D25; --surface-2:#13262D; --surface-3:#1A313A;
+      --ink:#E5EEF1; --ink-soft:#C0D3DB; --muted:#90A7B3; --faint:#6B8491;
+      --rule:#1F323B; --rule-soft:#172A32; --rule-hard:#2C444F;
+      --accent:#4FBAC4; --accent-deep:#7FD3DB; --accent-soft:#0E3037; --accent-line:#1B4A53;
+      --alert:#DCBB55; --alert-bg:#2D2509;
+      --action:#E79355; --action-bg:#341F0D;
+      --spec:#EA6E6E; --spec-bg:#361616;
+      --good:#5FC48D; --good-bg:#0D2C1C;
+    }
+  }
+  :root[data-theme="dark"]{
+    --ground:#071218; --surface:#0D1D25; --surface-2:#13262D; --surface-3:#1A313A;
+    --ink:#E5EEF1; --ink-soft:#C0D3DB; --muted:#90A7B3; --faint:#6B8491;
+    --rule:#1F323B; --rule-soft:#172A32; --rule-hard:#2C444F;
+    --accent:#4FBAC4; --accent-deep:#7FD3DB; --accent-soft:#0E3037; --accent-line:#1B4A53;
+    --alert:#DCBB55; --alert-bg:#2D2509; --action:#E79355; --action-bg:#341F0D;
+    --spec:#EA6E6E; --spec-bg:#361616; --good:#5FC48D; --good-bg:#0D2C1C;
+  }
+
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
+       font-size:15.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .doc{max-width:900px;margin:0 auto;padding:0 26px 90px}
+  p{margin:0 0 14px;max-width:76ch}
+  ul{margin:0 0 14px;padding-left:20px;max-width:74ch}
+  li{margin-bottom:6px;color:var(--ink-soft)}
+
+  /* cover */
+  .cover{background:var(--surface);border-bottom:3px solid var(--accent);margin-bottom:0}
+  .cover .in{max-width:900px;margin:0 auto;padding:52px 26px 38px}
+  .brand{display:flex;align-items:baseline;gap:14px;margin-bottom:34px}
+  .brand .name{font-size:1.5rem;font-weight:750;letter-spacing:-.03em}
+  .brand .tag{font-size:11.5px;font-weight:650;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
+  .cover h1{font-size:clamp(1.9rem,4.4vw,2.6rem);line-height:1.1;letter-spacing:-.032em;
+            font-weight:740;margin:0 0 12px;text-wrap:balance}
+  .cover .sub{font-size:1.05rem;color:var(--ink-soft);max-width:62ch;margin:0}
+
+  /* document control */
+  .control{background:var(--surface-2);border-bottom:1px solid var(--rule);margin-bottom:44px}
+  .control .in{max-width:900px;margin:0 auto;padding:20px 26px}
+  .control dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+              gap:14px 24px;margin:0}
+  .control dt{font-size:10.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--faint)}
+  .control dd{margin:3px 0 0;font-size:14px;font-weight:550}
+
+  /* contents */
+  .toc{background:var(--surface);border:1px solid var(--rule);border-radius:8px;
+       padding:22px 26px;margin-bottom:48px}
+  .toc h2{font-size:11.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);
+          font-weight:700;margin:0 0 14px;border:0;padding:0}
+  .toc ol{list-style:none;margin:0;padding:0;
+          columns:2;column-gap:34px}
+  .toc li{margin-bottom:7px;break-inside:avoid;font-size:14.5px}
+  .toc a{color:var(--ink-soft);text-decoration:none;display:flex;gap:10px}
+  .toc a:hover{color:var(--accent)}
+  .toc .n{font-family:var(--mono);font-size:12px;color:var(--accent);flex:0 0 24px}
+  @media(max-width:640px){.toc ol{columns:1}}
+
+  /* sections */
+  section{margin-bottom:46px;scroll-margin-top:20px}
+  h2{font-size:1.32rem;font-weight:700;letter-spacing:-.022em;margin:0 0 8px;
+     padding-bottom:9px;border-bottom:2px solid var(--rule-hard);display:flex;gap:12px;align-items:baseline}
+  h2 .n{font-family:var(--mono);font-size:.82em;color:var(--accent);font-weight:700}
+  h3{font-size:1.04rem;font-weight:660;margin:28px 0 8px;display:flex;gap:11px;align-items:baseline;
+     letter-spacing:-.01em}
+  h3 .n{font-family:var(--mono);font-size:.84em;color:var(--accent);font-weight:700;flex:0 0 auto}
+  .intro{color:var(--ink-soft);margin-bottom:18px}
+
+  /* tables */
+  .tw{overflow-x:auto;margin:16px 0 22px}
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  caption{caption-side:top;text-align:left;font-size:11px;font-weight:700;letter-spacing:.1em;
+          text-transform:uppercase;color:var(--faint);padding-bottom:9px}
+  th{text-align:left;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);
+     font-weight:700;padding:9px 12px;background:var(--surface-2);border-bottom:1px solid var(--rule-hard);
+     white-space:nowrap}
+  td{padding:11px 12px;border-bottom:1px solid var(--rule-soft);vertical-align:top;
+     background:var(--surface)}
+  tr:last-child td{border-bottom:0}
+  td.id{font-family:var(--mono);font-size:12.5px;color:var(--accent);white-space:nowrap;font-weight:600}
+  .tw table{border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+
+  .st{font-size:10.5px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;
+      padding:3px 9px;border-radius:20px;white-space:nowrap;display:inline-block}
+  .st.done{background:var(--good-bg);color:var(--good)}
+  .st.part{background:var(--alert-bg);color:var(--alert)}
+  .st.plan{background:var(--surface-3);color:var(--muted)}
+
+  /* callouts */
+  .note{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent);
+        border-radius:6px;padding:16px 20px;margin:20px 0}
+  .note .h{font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+           color:var(--accent);margin:0 0 8px}
+  .note p:last-child{margin-bottom:0}
+  .note.warn{border-left-color:var(--action)}
+  .note.warn .h{color:var(--action)}
+
+  .mono{font-family:var(--mono);font-size:.9em}
+  .muted{color:var(--muted)}
+  .small{font-size:13.5px}
+
+  footer{border-top:1px solid var(--rule);padding-top:22px;margin-top:34px;
+         color:var(--faint);font-size:13px}
+
+  @media print{
+    /* The WHOLE light palette, not just the backgrounds. Overriding the
+       grounds alone leaves a dark-themed machine printing pale ink onto white
+       paper — invisible, and only discovered by someone holding the printout. */
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]){
+      --ground:#fff; --surface:#fff; --surface-2:#F2F5F6; --surface-3:#E8EDEF;
+      --ink:#0B1920; --ink-soft:#223D4A; --muted:#4E6675; --faint:#6B818E;
+      --rule:#C9D6DC; --rule-soft:#DFE7EA; --rule-hard:#9FB3BC;
+      --accent:#0E6C76; --accent-deep:#084F57; --accent-soft:#EAF3F4; --accent-line:#A9D0D4;
+      --alert:#7A5600; --alert-bg:#FBF2D8;
+      --action:#9C480A; --action-bg:#FBEADA;
+      --spec:#951A1A; --spec-bg:#FAE3E3;
+      --good:#126036; --good-bg:#E5F3EA;
+    }
+    body{font-size:10.5pt}
+    @page{margin:16mm 14mm}
+    .toc{break-after:page}
+    section{break-inside:auto;margin-bottom:26px}
+    h2{break-after:avoid}
+    tr,.note{break-inside:avoid}
+    thead{display:table-header-group}
+    a{color:inherit;text-decoration:none}
+  }
+</style>
+
+<div class="cover">
+  <div class="in">
+    <div class="brand">
+      <span class="name">Keel</span>
+      <span class="tag">Industrial Operations Logbook</span>
+    </div>
+    <h1>Product Specification</h1>
+    <p class="sub">
+      Shift handover, operator rounds and structured data capture for
+      continuous-process plants, with records engineered to withstand
+      regulatory and forensic examination.
+    </p>
+  </div>
+</div>
+
+<div class="control">
+  <div class="in">
+    <dl>
+      <div><dt>Document</dt><dd>Keel Product Specification</dd></div>
+      <div><dt>Version</dt><dd>1.0</dd></div>
+      <div><dt>Status</dt><dd>For client review</dd></div>
+      <div><dt>Classification</dt><dd>Commercial in confidence</dd></div>
+      <div><dt>Target sector</dt><dd>Chemical, oil &amp; gas, refining</dd></div>
+      <div><dt>Deployment</dt><dd>On-premise or private cloud</dd></div>
+    </dl>
+  </div>
+</div>
+
+<div class="doc">
+
+  <nav class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#s1"><span class="n">1</span> Purpose and scope</a></li>
+      <li><a href="#s2"><span class="n">2</span> Product summary</a></li>
+      <li><a href="#s3"><span class="n">3</span> Functional specification</a></li>
+      <li><a href="#s4"><span class="n">4</span> Data integrity requirements</a></li>
+      <li><a href="#s5"><span class="n">5</span> Access control and security</a></li>
+      <li><a href="#s6"><span class="n">6</span> Standards conformance</a></li>
+      <li><a href="#s7"><span class="n">7</span> Architecture and deployment</a></li>
+      <li><a href="#s8"><span class="n">8</span> Capacity and performance</a></li>
+      <li><a href="#s9"><span class="n">9</span> Verification and validation</a></li>
+      <li><a href="#s10"><span class="n">10</span> Delivery status and roadmap</a></li>
+      <li><a href="#s11"><span class="n">11</span> Commercial model</a></li>
+      <li><a href="#s12"><span class="n">12</span> Glossary</a></li>
+    </ol>
+  </nav>
+
+  <!-- 1 -->
+  <section id="s1">
+    <h2><span class="n">1</span> Purpose and scope</h2>
+
+    <h3><span class="n">1.1</span> Purpose</h3>
+    <p>
+      This document specifies the capabilities, constraints and delivery status
+      of Keel, an operations logbook for continuous-process plants. It is
+      written to be read by operations, quality and engineering staff without
+      software knowledge, while remaining precise enough for a technical
+      evaluation.
+    </p>
+
+    <h3><span class="n">1.2</span> Product definition</h3>
+    <p>
+      Keel is a system of record for what happens on a plant during a shift. It
+      captures readings and observations against equipment, classifies them
+      against configured limits, requires independent verification by signature,
+      and preserves the resulting records in a form that can be produced,
+      printed and independently verified for the life of the retention period.
+    </p>
+
+    <h3><span class="n">1.3</span> In scope</h3>
+    <ul>
+      <li>Operator rounds and structured manual data capture</li>
+      <li>Limit evaluation, deviation raising and escalation</li>
+      <li>Electronic signature, review and approval workflow</li>
+      <li>Shift handover between crews</li>
+      <li>Process-safety registers: bypasses, proof tests, mechanical integrity, deviations</li>
+      <li>Reporting, export and regulatory disclosure</li>
+      <li>Plant configuration, users, roles and devices</li>
+    </ul>
+
+    <h3><span class="n">1.4</span> Out of scope</h3>
+    <ul>
+      <li>Process control. Keel never writes to a control system.</li>
+      <li>Maintenance management. Keel integrates with a CMMS; it is not one.</li>
+      <li>Laboratory information management.</li>
+      <li>Permit to work and management of change, as of this version.</li>
+    </ul>
+  </section>
+
+  <!-- 2 -->
+  <section id="s2">
+    <h2><span class="n">2</span> Product summary</h2>
+    <p class="intro">
+      The product consists of three deliverable components sharing one data
+      model.
+    </p>
+    <div class="tw">
+      <table>
+        <caption>Table 2.1 — Components</caption>
+        <thead><tr><th style="width:16%">Ref</th><th style="width:26%">Component</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td class="id">KEEL-C-1</td><td><strong>Server</strong></td>
+              <td>The record store, the rule engine and the web console. One installation per site or per tenant. Runs on a single server.</td></tr>
+          <tr><td class="id">KEEL-C-2</td><td><strong>Web console</strong></td>
+              <td>The interface used by operators, supervisors, engineers and administrators. Requires only a browser; nothing is installed on a workstation.</td></tr>
+          <tr><td class="id">KEEL-C-3</td><td><strong>Field application</strong></td>
+              <td>Android and Windows application for capture away from a desk, including with no network available.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <p class="h">Governing principle</p>
+      <p>
+        All integrity rules in section 4 are enforced by the data store itself,
+        not by the user interface. A rule therefore applies identically whether
+        an action is taken through the console, through the field application,
+        through an integration, or by a system administrator with direct
+        database access.
+      </p>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section id="s3">
+    <h2><span class="n">3</span> Functional specification</h2>
+
+    <h3><span class="n">3.1</span> Plant model</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.1.1</td><td>Equipment is held as a single hierarchy from enterprise through site, area and unit to individual devices, following ISA-95 roles.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.1.2</td><td>Hierarchy levels may be skipped. A plant with no work centre between an area and a pump is not required to invent one.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.1.3</td><td>Physical location is modelled separately from the equipment hierarchy, so relocating equipment does not alter its identity.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.1.4</td><td>Each item carries external identifiers for SAP, CMMS and control-system references, enabling integration without renaming anything.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.1.5</td><td>Equipment is deactivated with a recorded reason, never deleted. Codes are never reissued.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.2</span> Parameters and limits</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.2.1</td><td>Each measured parameter supports three independent limit tiers — alert, action and specification — each upper and lower.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.2</td><td>Alert indicates a trend to watch; action requires a documented response; breach of specification raises a deviation automatically.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.3</td><td>Limits may be overridden for a specific round without altering the parameter everywhere it is used.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.4</td><td>Limit tiers are validated on entry: an alert limit may not lie outside its action limit.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.5</td><td>Units of measure carry their conversion to SI, permitting reporting in units other than those recorded and detection of unit mismatch at configuration time.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.6</td><td>Changing a limit affects future readings only. Readings already taken retain the classification applied at the time.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.2.7</td><td>Data types supported: numeric, text, notes, yes/no, single-select, date, time, date-and-time, counter.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.3</span> Forms and versioning</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.3.1</td><td>A round is defined as a form of sections and parameters, with per-parameter guidance text and required/optional status.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.2</td><td>Forms are versioned. A version in force cannot be modified; a change creates a new version.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.3</td><td>A new version is published only on approval by a person other than its author. This is enforced by the data store.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.4</td><td>A new version opens at exactly the instant the previous version closes: no overlap, and no interval in which no version applied.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.5</td><td>Every captured reading is bound to the form version under which it was taken and renders with that version's labels, units and limits permanently.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.6</td><td>Forms may be built in the console or maintained as version-controlled text files and promoted between environments.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.3.7</td><td>A section may expand automatically to one row per item of equipment matching a filter, so adding a vessel adds it to every relevant round without editing the form.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.4</span> Data capture</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.4.1</td><td>Three timestamps are recorded: when the reading was true, when the server received it, and when it was synchronised from a device.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.4.2</td><td>Each timestamp stores the UTC instant, the local offset and the named time zone, so records remain correct across daylight-saving transitions.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.4.3</td><td>Entries recorded materially later than observed are flagged, with the delay quantified.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.4.4</td><td>A required reading left blank must carry a reason code. Silence is not an accepted answer.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.4.5</td><td>Classification against limits is performed by the server on write, not by the client. The client indication is advisory only.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.4.6</td><td>Every entry records the person, the device and the application version that produced it.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.5</span> Signature and review</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.5.1</td><td>Signature meanings are configurable and explicit: Performed By, Verified By, Reviewed By, Approved By, Witnessed By, Responsibility Transferred, Responsibility Assumed.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.5.2</td><td>A signature requires two identification components — identity and password — re-entered at the point of signing.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.5.3</td><td>The person who performed work may not verify it.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.5.4</td><td>Every signature records the printed name, username, exact time, time zone, meaning, method and components presented.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.5.5</td><td>A signature commits to the content signed. If that content changes, the signature is invalidated and the record marked amended.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.5.6</td><td>Refused signature attempts are recorded with the reason, and are reportable.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.6</span> Corrections</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.6.1</td><td>A correction creates a new record. The original is retained, marked amended, and linked to its replacement.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.6.2</td><td>A correction requires both a reason code from a fixed list and a free-text explanation.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.6.3</td><td>Signatures remain on the original record, which is what they attested to. The correction is unsigned until signed afresh.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.6.4</td><td>A superseded record cannot itself be corrected, preventing a forked history.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.6.5</td><td>Corrected values are re-classified against limits, and superseded records are excluded from reporting.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.7</span> Shift handover</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.7.1</td><td>The handover is composed automatically through the shift from recorded facts: limit breaches, incomplete rounds, open deviations, active bypasses, overdue proof tests and carried-forward items.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.2</td><td>Automatically composed items cannot be deleted. They may be annotated, or marked not applicable with a recorded reason.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.3</td><td>The outgoing crew adds narrative judgement and signs Responsibility Transferred; the record then locks.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.4</td><td>The incoming crew acknowledges each item individually. Acceptance is refused while any item requiring acknowledgement is outstanding.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.5</td><td>Configurable blocking exceptions — an overdue proof test, an expired bypass — prevent the outgoing signature until dispositioned.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.6</td><td>Unclosed items carry forward with an age counter, escalating as they persist across shifts.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.7</td><td>Method of exchange is recorded — face to face, telephone, remote or written — as remote handover carries higher risk.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.7.8</td><td>Preparation duration is measured. Handovers finalised implausibly quickly are reportable as an exception.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.8</span> Process-safety registers</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.8.1</td><td><strong>Bypass register.</strong> Every defeated protection is recorded with reason, compensating measure, expiry and authorising signature.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.2</td><td>A bypass cannot be requested without a written compensating measure, and requesting is separate from authorising.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.3</td><td>Extensions are limited in number and each requires its own reason. Expired bypasses escalate and block shift handover.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.4</td><td>Removal requires a signature confirming the protection has been restored.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.5</td><td><strong>Proof tests.</strong> As-found result, coverage and findings are recorded per safety function, with next-due derived from the interval.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.6</td><td>Only a passed test restarts the interval. A failed or partial test leaves the function due.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.7</td><td><strong>Mechanical integrity.</strong> Inspection records capture date, inspector, equipment identifier, test description and results as mandatory fields.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.8</td><td>Deficiencies block further use of the equipment until corrected, or until continued operation is authorised by signature with compensating measures and an expiry.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.9</td><td><strong>Deviations.</strong> Raised with immediate action recorded separately from corrective action; closed only after root cause and corrective action are documented.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.8.10</td><td>A deviation may not be closed by the person who investigated it.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.9</span> Reporting and export</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.9.1</td><td>Reports are scoped before running by equipment, round, date range and severity.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.9.2</td><td>Every report is available on screen, as PDF, as Excel and as CSV, from a single query so that all formats agree.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.9.3</td><td>The scope of a report is printed on it and embedded in every export file.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.9.4</td><td>Any individual record can be produced as a human-readable form showing every signature with printed name, time and meaning, together with its audit trail.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.9.5</td><td>Report layouts are editable text, not a proprietary binary format requiring a designer tool.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.9.6</td><td>Where results are truncated, the report states so rather than silently omitting rows.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.10</span> Regulatory export and independent verification</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.10.1</td><td>A sealed export bundle contains the records, the complete audit trail, every referenced form version, all signatures and the supporting reference data.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.10.2</td><td>The bundle is cryptographically signed and includes a verification tool.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.10.3</td><td>Verification runs with no network, no database and no Keel installation — on an inspector's own laptop.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.10.4</td><td>Alteration of any exported record, removal of any audit entry, or substitution of the signing key causes verification to fail and identifies the affected row.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.10.5</td><td>Data is exported in an open, documented format, constituting a complete exit route from the product.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.11</span> Offline field capture</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.11.1</td><td>Readings are captured with no network available and held on the device until synchronised.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.11.2</td><td>Each captured item is uniquely identified at the point of capture, so re-sending can never create a duplicate record.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.11.3</td><td>A visible ledger shows pending count, age of the oldest item, last successful synchronisation and the reason for any refusal.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.11.4</td><td>Rejections are terminal and visible; nothing is silently discarded.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.11.5</td><td>Device clock discrepancy is recorded and flagged for review; entries are never rejected on clock grounds.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.11.6</td><td>Operator sign-in, assigned rounds and full section-grouped forms on the device.</td><td><span class="st part">In build</span></td></tr>
+          <tr><td class="id">F-3.11.7</td><td>Encrypted device storage.</td><td><span class="st part">In build</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">3.12</span> Configuration management</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">F-3.12.1</td><td>All configuration — equipment, parameters, limits, forms, shifts, roles — is editable by the customer's own staff without vendor involvement.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.12.2</td><td>Configuration has an equivalent plain-text form that can be exported, compared, version-controlled and promoted between environments.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.12.3</td><td>Proposed changes can be compared against what is live, and dangling references are detected before application.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.12.4</td><td>Configuration changes never modify a form version in force; they create drafts requiring approval.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.12.5</td><td><strong>Limit replay.</strong> A proposed limit change is evaluated against historical readings, reporting the additional breaches, the equipment and shifts affected, and the resulting workload.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">F-3.12.6</td><td>Bulk import of equipment hierarchies and reference data from spreadsheets.</td><td><span class="st done">Delivered</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section id="s4">
+    <h2><span class="n">4</span> Data integrity requirements</h2>
+    <p class="intro">
+      The following are absolute constraints. They are implemented in the data
+      store and cannot be disabled by configuration, by an administrator, or by
+      the vendor.
+    </p>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Constraint</th><th style="width:26%">Rationale</th></tr></thead>
+        <tbody>
+          <tr><td class="id">DI-1</td><td>No captured value is ever updated in place. Changes create new records.</td><td>A change must never obscure previously recorded information.</td></tr>
+          <tr><td class="id">DI-2</td><td>No record, person, equipment item or list option is ever deleted. All are deactivated.</td><td>Retention obligations outlive operational relevance.</td></tr>
+          <tr><td class="id">DI-3</td><td>The audit trail is append-only. Update and delete permissions do not exist for the application.</td><td>An audit trail that can be edited is not evidence.</td></tr>
+          <tr><td class="id">DI-4</td><td>Audit entries are cryptographically chained and periodically sealed with a signed checkpoint held outside the database.</td><td>Detects alteration even by a party holding full database access.</td></tr>
+          <tr><td class="id">DI-5</td><td>The audit trail cannot be disabled. No setting exists.</td><td>Required by current and draft regulatory guidance.</td></tr>
+          <tr><td class="id">DI-6</td><td>A username, once issued, is never reissued or reassigned to another person.</td><td>Attribution of a historical signature must remain unambiguous.</td></tr>
+          <tr><td class="id">DI-7</td><td>No individual may independently verify their own work in any workflow.</td><td>Independent check is the control; self-check is not a control.</td></tr>
+          <tr><td class="id">DI-8</td><td>Every write is attributable. A change that cannot be attributed to a person is refused.</td><td>Attribution cannot be reconstructed after the fact.</td></tr>
+          <tr><td class="id">DI-9</td><td>Records of separate customers are isolated at the data-store level, not by application filtering.</td><td>Application-level isolation fails silently; this fails closed.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section id="s5">
+    <h2><span class="n">5</span> Access control and security</h2>
+
+    <h3><span class="n">5.1</span> Model</h3>
+    <p>
+      Permissions are granted to roles, and roles to people. No permission is
+      ever granted directly to an individual, so the question "who may approve a
+      record" is answered by reading the role definitions rather than auditing
+      every user.
+    </p>
+
+    <h3><span class="n">5.2</span> Requirements</h3>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:15%">Ref</th><th>Requirement</th><th style="width:14%">Status</th></tr></thead>
+        <tbody>
+          <tr><td class="id">S-5.1</td><td>Every screen and action is gated by a named permission; refusal states which permission is missing.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.2</td><td>Permissions are re-evaluated on every request, so revoking a role takes effect immediately rather than at next sign-in.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.3</td><td>An individual's identity must be verified and recorded by another individual before any signature may be applied.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.4</td><td>Acceptance of the electronic-signature accountability policy is recorded per person, with the policy version.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.5</td><td>Passwords are stored only as salted, computationally hardened hashes and are never recoverable.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.6</td><td>Failed sign-in attempts are counted and lock the account temporarily; all attempts are recorded.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.7</td><td>Authentication failures are indistinguishable to the caller, preventing enumeration of valid usernames.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.8</td><td>Device credentials are displayed once at issue and stored only as a hash; revocation is immediate.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.9</td><td>Deactivating a person terminates their active sessions immediately.</td><td><span class="st done">Delivered</span></td></tr>
+          <tr><td class="id">S-5.10</td><td>Single sign-on (OIDC / SAML) and automated user provisioning.</td><td><span class="st plan">Planned</span></td></tr>
+          <tr><td class="id">S-5.11</td><td>Export of security events to a customer SIEM.</td><td><span class="st plan">Planned</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <p class="h">Control-system separation</p>
+      <p>
+        Keel opens no inbound connection into the process control network. Where
+        live plant data is required, a collector placed in the industrial
+        demilitarised zone initiates outbound connections only. Keel never
+        writes to a control system under any configuration.
+      </p>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section id="s6">
+    <h2><span class="n">6</span> Standards conformance</h2>
+    <p class="intro">
+      Twenty-six individual clauses are implemented explicitly, each recorded
+      against the design decision it produced.
+    </p>
+    <div class="tw">
+      <table>
+        <caption>Table 6.1 — Conformance summary</caption>
+        <thead><tr><th style="width:24%">Standard</th><th style="width:26%">Clauses addressed</th><th>Implementation</th></tr></thead>
+        <tbody>
+          <tr><td><strong>21 CFR Part 11</strong><br><span class="small muted">FDA electronic records and signatures</span></td>
+              <td class="mono small">11.10(a)–(k), 11.50(a)(1)–(3), 11.100(a)–(b), 11.200(a)(1), 11.300(a), 11.300(d)</td>
+              <td>Append-only audit trail; signature manifestations carrying printed name, time and meaning; verified identity; unique non-reusable identifiers; two identification components; recording of attempted unauthorised use.</td></tr>
+          <tr><td><strong>EU GMP Annex 11</strong><br><span class="small muted">Computerised systems</span></td>
+              <td class="mono small">cl. 6, cl. 9, cl. 12</td>
+              <td>Independent verification of critical data; documented reason for every change; records of system access.</td></tr>
+          <tr><td><strong>IEC 61511</strong><br><span class="small muted">Functional safety, process sector</span></td>
+              <td class="mono small">cl. 16.3</td>
+              <td>Proof-test records with as-found condition, coverage and findings; next-due derived from result; overdue functions block shift handover.</td></tr>
+          <tr><td><strong>OSHA PSM</strong><br><span class="small muted">Process safety management</span></td>
+              <td class="mono small">1910.119(j)(4)(iv), 1910.119(j)(5)</td>
+              <td>Inspection record fields implemented verbatim; deficiencies either corrected before further use or authorised for continued operation with recorded compensating measures.</td></tr>
+          <tr><td><strong>49 CFR 192.631</strong><br><span class="small muted">Control room management</span></td>
+              <td class="mono small">(b), (c)</td>
+              <td>Recorded shift changes with transfer of responsibility; defined content of the information exchanged.</td></tr>
+          <tr><td><strong>ISA-95 / ISA-88</strong><br><span class="small muted">Enterprise and equipment models</span></td>
+              <td class="mono small">Equipment hierarchy</td>
+              <td>Hierarchy roles with permitted level skipping; location modelled independently of equipment.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note warn">
+      <p class="h">Statement of limitation</p>
+      <p>
+        Software is not compliant in isolation. A regulated operator validates a
+        computerised system for its own intended use in its own environment.
+        Keel is designed to make that validation short and evidenced: the
+        requirements in this document are traceable to implementation, the
+        automated test suites may be executed by the customer in their own
+        environment, and the reason for each design decision is recorded and
+        supplied. Keel does not represent that a customer is compliant by virtue
+        of using it.
+      </p>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section id="s7">
+    <h2><span class="n">7</span> Architecture and deployment</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:26%">Aspect</th><th>Specification</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Deployment model</strong></td><td>Single server, on customer premises or in a private cloud tenancy. Identical software in both cases.</td></tr>
+          <tr><td><strong>Server requirement</strong></td><td>One Linux host with container support. No dependency on external internet services at run time.</td></tr>
+          <tr><td><strong>Data store</strong></td><td>PostgreSQL 18, deployed as part of the installation and not exposed on the network.</td></tr>
+          <tr><td><strong>Client requirement</strong></td><td>A current web browser. Nothing installed on workstations.</td></tr>
+          <tr><td><strong>Field devices</strong></td><td>Android; Windows desktop build available.</td></tr>
+          <tr><td><strong>Network exposure</strong></td><td>The application binds to the local loopback interface by default and is published only through the customer's existing reverse proxy or tunnel. No inbound path into process control.</td></tr>
+          <tr><td><strong>Installation</strong></td><td>A single command performs build, schema migration, health verification and, on failure, automatic rollback to the previous version.</td></tr>
+          <tr><td><strong>Schema changes</strong></td><td>Versioned, checksum-verified and immutable once applied. An altered migration halts deployment rather than diverging silently.</td></tr>
+          <tr><td><strong>Backup</strong></td><td>Scripted database backup with automatic verification that the resulting archive is readable. Restore requires explicit confirmation.</td></tr>
+          <tr><td><strong>Multi-tenancy</strong></td><td>Enforced within the data store. On-premise installations are single-tenant by construction.</td></tr>
+          <tr><td><strong>Air-gapped operation</strong></td><td>Supported. No component requires outbound internet access.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 8 -->
+  <section id="s8">
+    <h2><span class="n">8</span> Capacity and performance</h2>
+    <p>
+      The data model is designed for the volumes a continuous-process site
+      generates: reading storage is partitioned by month, indexed for retrieval
+      by equipment and by time, and reports stream rather than accumulate
+      results in memory. Exports are produced as a stream so that a report
+      spanning a long period does not exhaust server resources.
+    </p>
+    <div class="note warn">
+      <p class="h">Stated honestly</p>
+      <p>
+        Formal load characterisation at full production scale has not yet been
+        performed. Published capacity figures will follow benchmarking, and are
+        deliberately omitted from this document rather than estimated. Capacity
+        testing against your expected volumes can form part of a pilot.
+      </p>
+    </div>
+  </section>
+
+  <!-- 9 -->
+  <section id="s9">
+    <h2><span class="n">9</span> Verification and validation</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:34%">Measure</th><th>Detail</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Automated checks</strong></td><td>More than 750, executed across nine independent suites before any release.</td></tr>
+          <tr><td><strong>End-to-end acceptance</strong></td><td>101 checks driving the real application against a real database over the network, including 64 covering the web console alone.</td></tr>
+          <tr><td><strong>Integrity constraints exercised</strong></td><td>71 distinct refusals implemented in the data store, each with a corresponding test that attempts the prohibited action directly rather than through the interface.</td></tr>
+          <tr><td><strong>Representative gates</strong></td><td>Alteration of a stored record is detected and the row identified. Self-verification is refused. A corrected record leaves the original readable. A night shift across a clock change is nine hours and reports no false missed rounds. Re-sending an entire device backlog creates no duplicates.</td></tr>
+          <tr><td><strong>Customer-executable</strong></td><td>The suites are supplied and may be run by the customer in their own environment, forming operational-qualification evidence.</td></tr>
+          <tr><td><strong>Design provenance</strong></td><td>Every non-obvious design decision is recorded with its rationale and source, supplied as part of the documentation set.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 10 -->
+  <section id="s10">
+    <h2><span class="n">10</span> Delivery status and roadmap</h2>
+    <div class="tw">
+      <table>
+        <caption>Table 10.1 — Capability status</caption>
+        <thead><tr><th style="width:52%">Capability</th><th style="width:16%">Status</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>Plant model, parameters and three-tier limits</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Form versioning with two-person publication</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Data capture, classification and correction</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Electronic signature and review workflow</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Shift handover</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Process-safety registers</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Reporting and export</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Sealed regulatory export with independent verification</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Administration: people, roles, devices</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Configuration management and limit replay</td><td><span class="st done">Delivered</span></td><td></td></tr>
+          <tr><td>Offline synchronisation engine</td><td><span class="st done">Delivered</span></td><td>Protocol proven end-to-end</td></tr>
+          <tr><td>Field application operator screens</td><td><span class="st part">In build</span></td><td>Sign-in, assigned rounds, full forms</td></tr>
+          <tr><td>Encrypted device storage</td><td><span class="st part">In build</span></td><td>Refuses to operate unencrypted by design</td></tr>
+          <tr><td>Archival PDF/A rendering</td><td><span class="st part">In build</span></td><td>Browser-produced PDF available now</td></tr>
+          <tr><td>Live plant data (OPC UA, Sparkplug, historian)</td><td><span class="st part">In build</span></td><td>Data model, quality handling and gap detection complete; connectors outstanding</td></tr>
+          <tr><td>Natural-language query assistant</td><td><span class="st part">In build</span></td><td>Query layer and safeguards complete; requires a language model endpoint</td></tr>
+          <tr><td>Single sign-on and user provisioning</td><td><span class="st plan">Planned</span></td><td></td></tr>
+          <tr><td>Permit to work and management of change</td><td><span class="st plan">Planned</span></td><td></td></tr>
+          <tr><td>Bidirectional CMMS and SAP work orders</td><td><span class="st plan">Planned</span></td><td></td></tr>
+          <tr><td>Multi-site fleet benchmarking</td><td><span class="st plan">Planned</span></td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 11 -->
+  <section id="s11">
+    <h2><span class="n">11</span> Commercial model</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:26%">Aspect</th><th>Position</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Licensing basis</strong></td><td>Per site, with unlimited users. Per-user pricing creates an incentive to share logins, which is itself a compliance failure.</td></tr>
+          <tr><td><strong>Deployment choice</strong></td><td>On-premise or private cloud at the same price. The customer decides where their records live.</td></tr>
+          <tr><td><strong>Configuration effort</strong></td><td>Performed by the customer's own engineers. No mandatory professional-services engagement.</td></tr>
+          <tr><td><strong>Data ownership</strong></td><td>The customer's records remain the customer's, exportable in full at any time in an open documented format.</td></tr>
+          <tr><td><strong>Pilot</strong></td><td>One plant area, one crew, running alongside existing records. Nothing is switched off during a pilot.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <p class="h">Indicative pilot sequence</p>
+      <p><strong>Week 1</strong> — one area configured: equipment, parameters and existing round sheets rendered as forms, reviewed by the customer.</p>
+      <p><strong>Week 2</strong> — one crew records live rounds in parallel with existing records.</p>
+      <p><strong>Week 3</strong> — shift handover in service for that area.</p>
+      <p style="margin-bottom:0"><strong>Week 4</strong> — a month of reports produced and a sealed export independently verified by the customer's quality function.</p>
+    </div>
+  </section>
+
+  <!-- 12 -->
+  <section id="s12">
+    <h2><span class="n">12</span> Glossary</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th style="width:26%">Term</th><th>Meaning in this document</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Round</strong></td><td>A defined set of readings and checks performed against equipment on a schedule.</td></tr>
+          <tr><td><strong>Form version</strong></td><td>An immutable definition of a round. Records are bound to the version under which they were captured.</td></tr>
+          <tr><td><strong>Alert / action / specification limit</strong></td><td>Three independent thresholds with three distinct consequences: observe, respond, raise a deviation.</td></tr>
+          <tr><td><strong>Deviation</strong></td><td>A recorded excursion or abnormal condition requiring investigation and formal closure.</td></tr>
+          <tr><td><strong>Bypass / override</strong></td><td>A protective function deliberately defeated, with recorded authorisation, compensating measure and expiry.</td></tr>
+          <tr><td><strong>Proof test</strong></td><td>A periodic test demonstrating that a safety instrumented function still performs as designed.</td></tr>
+          <tr><td><strong>Handover</strong></td><td>The formal transfer of responsibility between shifts, requiring signatures from both crews.</td></tr>
+          <tr><td><strong>Audit trail</strong></td><td>The append-only record of every change, carrying who, what, when, previous value and reason.</td></tr>
+          <tr><td><strong>Sealed export</strong></td><td>A signed bundle of records and audit trail that can be verified independently of Keel.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p style="margin:0 0 6px">
+      <strong>Keel</strong> — Product Specification, version 1.0. Commercial in
+      confidence.
+    </p>
+    <p style="margin:0" class="small">
+      Statements of delivered capability describe software implemented and
+      covered by automated test. Capabilities marked in build or planned are
+      not represented as available. No customer data is described in this
+      document.
+    </p>
+  </footer>
+</div>
