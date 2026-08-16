@@ -1,0 +1,49 @@
+name: Production build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and publish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore Keel.slnx
+
+      - name: Run tests
+        run: dotnet test Keel.slnx --no-restore --nologo -v minimal
+
+      - name: Publish production build
+        run: >-
+          dotnet publish src/Keel.Api/Keel.Api.csproj
+          --configuration Release
+          --no-restore
+          --output "${{ github.workspace }}/production"
+          /p:UseAppHost=false
+
+      - name: Confirm publish output
+        run: test -f production/Keel.Api.dll
+
+      - name: Upload production artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: keel-production-${{ github.sha }}
+          path: production/
+          if-no-files-found: error
+          retention-days: 30
