@@ -189,6 +189,22 @@ a:hover { color: var(--accent-hover); }
 }
 .side nav a.on .ico { opacity: 1; }
 .side nav a .ico svg { width: 18px; height: 18px; }
+.navsubgroup {
+  margin: 8px 0 2px 28px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.side nav a.navsub {
+  margin-left: 14px;
+  padding: 5px 10px 5px 14px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  border-left: 1px solid var(--rule);
+  border-radius: 0 5px 5px 0;
+}
 .side nav a .count {
   margin-left: auto;
   font-family: var(--mono);

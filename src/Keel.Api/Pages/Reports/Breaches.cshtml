@@ -51,9 +51,9 @@
         </select>
       </div>
       <div>
-        <label for="template">Round</label>
+        <label for="template">Checklist</label>
         <select id="template" name="template">
-          <option value="">All rounds</option>
+          <option value="">All checklists</option>
           @foreach (var c in Model.Templates)
           {
             <option value="@c.Id" selected="@(Model.TemplateId == c.Id)">@c.Name</option>

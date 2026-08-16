@@ -1,4 +1,4 @@
-﻿# Runs the whole thing so you can watch it.
+# Runs the whole thing so you can watch it.
 #
 #   .\scripts\demo.ps1              -> Windows desktop. The full flow.
 #   .\scripts\demo.ps1 -Target chrome
@@ -327,9 +327,9 @@ values
   null, null, null, null, null, null, false, array[]::text[], '$ADMIN')
 on conflict (id) do nothing;
 
-insert into keel.template (id, tenant_id, code, name, category, created_by)
+insert into keel.template (id, tenant_id, code, name, category, frequency, created_by)
 values ('$templateId', '$TENANT', 'boiler-hourly-round',
-        'Boiler House - Hourly Round', 'Operations', '$ADMIN')
+        'Boiler House - Hourly Round', 'Operations', 'HOURLY', '$ADMIN')
 on conflict (id) do nothing;
 
 insert into keel.template_version (id, tenant_id, template_id, version,
@@ -394,6 +394,10 @@ begin
      where id='$tvId';
     perform keel.publish_template_version('$tvId'::uuid, '$APPROVER'::uuid,
                                           '2026-01-01T00:00:00Z');
+    insert into keel.template_assignment
+      (tenant_id, template_id, asset_id, user_id, assigned_by)
+    values ('$TENANT', '$templateId', '$assetId', '$userId', '$userId')
+    on conflict (tenant_id, template_id, asset_id, user_id) where revoked_at is null do nothing;
 end `$`$;
 
 insert into keel.device (id, tenant_id, label, platform, assigned_asset_id,

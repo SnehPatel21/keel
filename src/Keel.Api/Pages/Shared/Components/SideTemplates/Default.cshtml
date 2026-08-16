@@ -1,0 +1,10 @@
+@model Keel.Api.Pages.Shared.Components.SideTemplates.SideTemplatesViewComponent.Model
+@foreach (var group in Model.Items.GroupBy(x => x.Frequency))
+{
+  <p class="navsubgroup">@group.Key</p>
+  @foreach (var item in group)
+  {
+    var href = Model.Capture ? $"/capture?asset={item.AssetId}&template={item.Id}" : $"/reports?template={item.Id}";
+    <a class="navsub" href="@href">@(Model.Capture ? item.Equipment + " - " + item.Name : item.Name)</a>
+  }
+}

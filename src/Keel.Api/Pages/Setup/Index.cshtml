@@ -1,15 +1,15 @@
 @page "/setup"
 @model Keel.Api.Pages.Setup.IndexModel
 @{
-    ViewData["Title"] = "Plant setup — Keel";
+    ViewData["Title"] = "Setup — Keel";
     ViewData["Crumbs"] = new (string, string?)[] { ("Setup", null) };
 }
 
 <div class="pagehead">
   <div>
-    <h1>Plant setup</h1>
+    <h1>Setup</h1>
     <p class="subtitle">
-      What the plant is made of, what it records, and the rounds that record it.
+      Set up equipment, checklists, people, and assignments.
     </p>
   </div>
 </div>
@@ -26,7 +26,7 @@
 
   <a class="card" href="/setup/parameters">
     <span class="ct">@Model.Parameters</span>
-    <span class="ttl">Parameters and limits</span>
+    <span class="ttl">Fields and limits</span>
     <span class="dsc">
       Everything that gets recorded, with three limit tiers: alert to watch a
       trend, action to require a documented response, spec to raise a
@@ -45,16 +45,20 @@
 
   <a class="card" href="/setup/lists">
     <span class="ct">@Model.Lists</span>
-    <span class="ttl">Pick lists</span>
+    <span class="ttl">Dropdown choices</span>
     <span class="dsc">
       The fixed choices on a form. An option can be marked as raising a
       deviation by itself — "Fail" usually is.
     </span>
   </a>
 
-  <a class="card" href="/setup/templates">
+  <a class="card" href="/setup/assignments">
+    <span class="ct">@Model.Assignments</span>
+    <span class="ttl">Checklist assignments</span>
+    <span class="dsc">Choose the person, equipment and checklist. This is what makes the data-entry list simple.</span>
+  </a>  <a class="card" href="/setup/templates">
     <span class="ct">@Model.Templates</span>
-    <span class="ttl">Rounds and forms</span>
+    <span class="ttl">Checklists</span>
     <span class="dsc">
       @Model.TemplatesInForce in force right now. A version already in use is
       never edited; a change becomes a new version and needs a second person

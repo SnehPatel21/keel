@@ -1,8 +1,8 @@
 @page "/setup/templates"
 @model Keel.Api.Pages.Setup.TemplatesModel
 @{
-    ViewData["Title"] = "Rounds and forms — Keel";
-    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Rounds", null) };
+    ViewData["Title"] = "Checklists — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Checklists", null) };
 
     string Chip(string status) => status switch
     {
@@ -15,8 +15,8 @@
 
 <div class="pagehead">
   <div>
-    <h1>Rounds and forms</h1>
-    <p class="subtitle">Every version of every round, and which one is in force.</p>
+    <h1>Checklists</h1>
+    <p class="subtitle">Reusable checklists, their frequency, and which version is currently active.</p>
   </div>
 </div>
 
@@ -25,7 +25,7 @@
   <div class="panel">
     <div class="pagehead" style="margin-bottom:14px">
       <div>
-        <p class="eyebrow" style="margin:0">@t.Code @if (t.Category is not null) { <text>· @t.Category</text> }</p>
+        <p class="eyebrow" style="margin:0">@t.Code · @t.Frequency.ToLowerInvariant() @if (t.Category is not null) { <text>· @t.Category</text> }</p>
         <h2 style="margin:2px 0 0"><a href="/setup/templates/@t.Id">@t.Name</a></h2>
       </div>
       <div class="actions">
@@ -67,21 +67,25 @@
 
 @if (Model.Templates.Count == 0)
 {
-  <div class="panel"><p class="empty">No rounds set up yet.</p></div>
+  <div class="panel"><p class="empty">No checklists set up yet.</p></div>
 }
 
 <div class="panel">
-  <p class="secttl">Add a round</p>
+  <p class="secttl">Add a checklist</p>
   <form method="post" asp-page-handler="Create">
     <div class="row">
       <div class="field" style="margin:0;max-width:260px">
         <label for="code">Code</label>
-        <input id="code" name="code" type="text" required placeholder="boiler-hourly-round" />
+        <input id="code" name="code" type="text" required placeholder="boiler-hourly-checklist" />
       </div>
       <div class="field" style="margin:0">
         <label for="name">Name</label>
         <input id="name" name="name" type="text" required
-               placeholder="Boiler House — Hourly Round" />
+               placeholder="Boiler House — Hourly Checklist" />
+      </div>
+      <div class="field" style="margin:0;max-width:200px">
+        <label for="frequency">Frequency</label>
+        <select id="frequency" name="frequency"><option value="DAILY">Daily</option><option value="HOURLY">Hourly</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select>
       </div>
       <div class="field" style="margin:0;max-width:200px">
         <label for="category">Category</label>
@@ -90,14 +94,14 @@
       <div class="shrink" style="padding-bottom:2px"><button type="submit">Create</button></div>
     </div>
     <p class="hint">
-      This creates the round. Its content lives in versions, which you build
+      This creates the checklist. Its fields live in versions, which you build
       next.
     </p>
   </form>
 </div>
 
 <div class="panel">
-  <p class="secttl">How a change to a round works</p>
+  <p class="secttl">How a checklist change works</p>
   <p style="margin:0 0 12px">
     A version that is in force cannot be edited — the database refuses it. A
     reading taken in March has to render with March's labels, units and limits
@@ -108,10 +112,10 @@
     So a change is a <strong>new version</strong>, and a new version comes into
     force only when somebody <em>other than its author</em> signs it. That
     two-person rule is a constraint on the table, not a habit — a screen cannot
-    talk its way around it, and neither can the command line.
+    talk its way achecklist it, and neither can the command line.
   </p>
   <p class="hint" style="margin:0">
-    Open a round to build a version here, or do the same from the config
+    Open a checklist to build a version here, or do the same from the config
     repository: <span class="mono">keel diff</span> shows what would change,
     <span class="mono">keel plan</span> shows what it would break,
     <span class="mono">keel apply</span> lands it as a draft, and

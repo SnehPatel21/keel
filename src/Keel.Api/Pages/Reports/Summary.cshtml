@@ -1,20 +1,20 @@
 @page "/reports/summary"
 @model Keel.Api.Pages.Reports.SummaryModel
 @{
-    ViewData["Title"] = "Operations summary — Keel";
+    ViewData["Title"] = "Detailed operations report — Keel";
     ViewData["Crumbs"] = new (string, string?)[]
     {
-        ("Reports", "/reports"), ("Operations summary", null),
+        ("Reports", "/reports"), ("Operations report", null),
     };
-
     var qs = $"from={Model.From:yyyy-MM-dd}&to={Model.To.AddDays(-1):yyyy-MM-dd}" +
              (Model.AssetId is { } a ? $"&asset={a}" : "") +
              (Model.TemplateId is { } t ? $"&template={t}" : "");
+    string N(decimal? value) => value?.ToString("0.###") ?? "—";
 }
 
 <div class="pagehead">
   <div>
-    <h1>Operations summary</h1>
+    <h1>Detailed operations report</h1>
     <p class="subtitle">@Model.TenantName · @Model.ScopeLine</p>
   </div>
   <div class="actions no-print">
@@ -27,32 +27,18 @@
 <div class="panel no-print">
   <form method="get">
     <div class="row">
-      <div>
-        <label for="from">From</label>
-        <input id="from" name="from" type="date" value="@Model.From.ToString("yyyy-MM-dd")" />
-      </div>
-      <div>
-        <label for="to">To</label>
-        <input id="to" name="to" type="date" value="@Model.To.AddDays(-1).ToString("yyyy-MM-dd")" />
-      </div>
+      <div><label for="from">From</label><input id="from" name="from" type="date" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+      <div><label for="to">To</label><input id="to" name="to" type="date" value="@Model.To.AddDays(-1).ToString("yyyy-MM-dd")" /></div>
       <div>
         <label for="asset">Equipment</label>
-        <select id="asset" name="asset">
-          <option value="">All equipment</option>
-          @foreach (var c in Model.Assets)
-          {
-            <option value="@c.Id" selected="@(Model.AssetId == c.Id)">@c.Code — @c.Name</option>
-          }
+        <select id="asset" name="asset"><option value="">All equipment</option>
+          @foreach (var c in Model.Assets) { <option value="@c.Id" selected="@(Model.AssetId == c.Id)">@c.Code — @c.Name</option> }
         </select>
       </div>
       <div>
-        <label for="template">Round</label>
-        <select id="template" name="template">
-          <option value="">All rounds</option>
-          @foreach (var c in Model.Templates)
-          {
-            <option value="@c.Id" selected="@(Model.TemplateId == c.Id)">@c.Name</option>
-          }
+        <label for="template">Checklist</label>
+        <select id="template" name="template"><option value="">All checklists</option>
+          @foreach (var c in Model.Templates) { <option value="@c.Id" selected="@(Model.TemplateId == c.Id)">@c.Name</option> }
         </select>
       </div>
       <div class="shrink"><button type="submit">Run</button></div>
@@ -63,50 +49,48 @@
 <div class="grid four" style="margin-bottom:20px">
   <div class="tile"><span class="n">@Model.TotalEntries</span><span class="l">Records</span></div>
   <div class="tile"><span class="n">@Model.TotalReadings</span><span class="l">Readings</span></div>
-  <div class="tile @(Model.TotalBreaches > 0 ? "sev-action" : "sev-none")">
-    <span class="n">@Model.TotalBreaches</span><span class="l">Outside limits</span></div>
-  <div class="tile @(Model.TotalUnsigned > 0 ? "sev-alert" : "sev-none")">
-    <span class="n">@Model.TotalUnsigned</span><span class="l">Unsigned</span></div>
+  <div class="tile @(Model.TotalBreaches > 0 ? "sev-action" : "sev-none")"><span class="n">@Model.TotalBreaches</span><span class="l">Outside limits</span></div>
+  <div class="tile @(Model.TotalUnsigned > 0 ? "sev-alert" : "sev-none")"><span class="n">@Model.TotalUnsigned</span><span class="l">Unsigned</span></div>
+  <div class="tile @(Model.TotalLate > 0 ? "sev-alert" : "sev-none")"><span class="n">@Model.TotalLate</span><span class="l">Late (4h+)</span></div>
+  <div class="tile @(Model.ComplianceRate < 100 ? "sev-action" : "sev-none")"><span class="n">@Model.ComplianceRate%</span><span class="l">Within limits</span></div>
 </div>
 
 <div class="panel flush">
-  <div class="tablewrap">
-  <table>
-    <thead>
-      <tr><th>Equipment</th><th class="num tight">Records</th><th class="num tight">Readings</th>
-          <th class="num tight">Alert</th><th class="num tight">Action</th><th class="num tight">Spec</th>
-          <th class="num tight">Late</th><th class="num tight">Unsigned</th></tr>
-    </thead>
-    <tbody>
-    @foreach (var r in Model.Rows)
-    {
-      <tr>
-        <td><span class="mono">@r.Asset</span> <span class="muted">@r.AssetName</span></td>
-        <td class="num">@r.Entries</td>
-        <td class="num">@r.Readings</td>
-        <td class="num">@(r.Alerts == 0 ? "—" : r.Alerts.ToString())</td>
-        <td class="num">@(r.Actions == 0 ? "—" : r.Actions.ToString())</td>
-        <td class="num">@(r.Specs == 0 ? "—" : r.Specs.ToString())</td>
-        <td class="num">@(r.Late == 0 ? "—" : r.Late.ToString())</td>
-        <td class="num">@(r.Unsigned == 0 ? "—" : r.Unsigned.ToString())</td>
-      </tr>
-    }
-    @if (Model.Rows.Count == 0)
-    {
-      <tr><td colspan="8" class="empty">Nothing was recorded in this period.</td></tr>
-    }
-    </tbody>
-  </table>
-  </div>
-  <p class="hint">
-    <strong>Late</strong> counts records written four hours or more after the
-    reading was observed — the ALCOA "contemporaneous" measure, and what
-    catches a round written up at the end of a shift from memory.
-    <strong>Unsigned</strong> counts records carrying no valid signature.
-  </p>
+  <div class="panelhead"><div><p class="eyebrow">Equipment performance</p><h2>What happened on each asset</h2></div></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Equipment</th><th class="num">Records</th><th class="num">Readings</th><th class="num">Alert</th><th class="num">Action</th><th class="num">Spec</th><th class="num">Late</th><th class="num">Unsigned</th></tr></thead>
+    <tbody>@foreach (var r in Model.Rows) { <tr><td><span class="mono">@r.Asset</span> <span class="muted">@r.AssetName</span></td><td class="num">@r.Entries</td><td class="num">@r.Readings</td><td class="num">@r.Alerts</td><td class="num">@r.Actions</td><td class="num">@r.Specs</td><td class="num">@r.Late</td><td class="num">@r.Unsigned</td></tr> }
+    @if (Model.Rows.Count == 0) { <tr><td colspan="8" class="empty">Nothing was recorded in this period.</td></tr> }</tbody>
+  </table></div>
 </div>
 
-<p class="print-foot">
-  Keel · @Model.TenantName · @Model.ScopeLine ·
-  generated @Model.GeneratedAt.ToString("dd MMM yyyy HH:mm") UTC
-</p>
+<div class="panel flush">
+  <div class="panelhead"><div><p class="eyebrow">Template performance</p><h2>Which checklists need attention</h2></div></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Checklist</th><th class="num">Records</th><th class="num">Readings</th><th class="num">Outside limits</th><th class="num">Late</th><th class="num">Unsigned</th></tr></thead>
+    <tbody>@foreach (var r in Model.TemplateRows) { <tr><td>@r.Template</td><td class="num">@r.Entries</td><td class="num">@r.Readings</td><td class="num">@r.Breaches</td><td class="num">@r.Late</td><td class="num">@r.Unsigned</td></tr> }
+    @if (Model.TemplateRows.Count == 0) { <tr><td colspan="6" class="empty">No checklists match this scope.</td></tr> }</tbody>
+  </table></div>
+</div>
+
+<div class="panel flush">
+  <div class="panelhead"><div><p class="eyebrow">Parameter analysis</p><h2>Range and limit performance</h2></div></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Parameter</th><th>Unit</th><th class="num">Readings</th><th class="num">Min</th><th class="num">Average</th><th class="num">Max</th><th class="num">Alert</th><th class="num">Action</th><th class="num">Spec</th><th class="num">Not recorded</th></tr></thead>
+    <tbody>@foreach (var r in Model.ParameterRows) { <tr><td>@r.Parameter</td><td>@r.Uom</td><td class="num">@r.Readings</td><td class="num">@N(r.Minimum)</td><td class="num">@N(r.Average)</td><td class="num">@N(r.Maximum)</td><td class="num">@r.Alerts</td><td class="num">@r.Actions</td><td class="num">@r.Specs</td><td class="num">@r.NotRecorded</td></tr> }
+    @if (Model.ParameterRows.Count == 0) { <tr><td colspan="10" class="empty">No parameter values match this scope.</td></tr> }</tbody>
+  </table></div>
+</div>
+
+<div class="panel flush">
+  <div class="panelhead"><div><p class="eyebrow">Record trace</p><h2>Individual records</h2></div><span class="hint">Newest first</span></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Observed</th><th>Equipment</th><th>Checklist</th><th>Entered by</th><th>Status</th><th class="num">Readings</th><th class="num">Outside limits</th><th>Late</th><th>Signature</th></tr></thead>
+    <tbody>@foreach (var r in Model.EntryRows) { <tr><td><a class="mono" href="/reports/entry/@r.Id">@r.ObservedAt.ToString("dd MMM HH:mm")</a></td><td><span class="mono">@r.Asset</span> <span class="muted">@r.AssetName</span></td><td>@r.Template</td><td>@r.EnteredBy</td><td>@r.Status</td><td class="num">@r.Readings</td><td class="num">@r.Breaches</td><td>@(r.LateMinutes >= 240 ? $"{r.LateMinutes} min" : "On time")</td><td>@(r.Signed ? "Signed" : "Unsigned")</td></tr> }
+    @if (Model.EntryRows.Count == 0) { <tr><td colspan="9" class="empty">No records match this scope.</td></tr> }</tbody>
+  </table></div>
+  @if (Model.EntryRowsTruncated) { <p class="hint">Showing the latest @Keel.Api.Pages.Reports.SummaryModel.EntryDetailCap records. Narrow the date or equipment scope to inspect the rest.</p> }
+  <p class="hint"><strong>Late</strong> means recorded four hours or more after observation. <strong>Unsigned</strong> means no valid electronic signature is present.</p>
+</div>
+
+<p class="print-foot">Keel · @Model.TenantName · @Model.ScopeLine · generated @Model.GeneratedAt.ToString("dd MMM yyyy HH:mm") UTC</p>

@@ -1,4 +1,4 @@
-﻿# End-to-end acceptance for the web console.
+# End-to-end acceptance for the web console.
 #
 # THE GATE: an operator signs in, records a round with a reading outside its
 # limits, a supervisor reviews and signs it, and a report shows it â€” all over
@@ -35,7 +35,7 @@ $apiJob   = $null
 # Every Pass below is counted, and the run is only green if all of them ran.
 # This is the second half of the defence against a harness that exits early
 # and calls it success.
-$EXPECTED_PASSES = 64
+$EXPECTED_PASSES = 67
 
 $operatorId = "00000000-0000-7000-8000-c0${runTag}0000"
 $reviewerId = "00000000-0000-7000-8000-c1${runTag}0000"
@@ -206,10 +206,12 @@ insert into keel.parameter_def (id, tenant_id, code, name, data_type,
                                 lsl, usl, alert_hi, action_hi, created_by)
 values ('$paramId', '$TENANT', 'ce_pressure_$runTag', 'Main steam pressure', 'NUMERIC',
         0, 12, 9.5, 10.5, '$ADMIN');
-insert into keel.template (id, tenant_id, code, name, category, created_by)
-values ('$templateId', '$TENANT', 'ce-round-$runTag', 'Console Round', 'Operations', '$ADMIN');
-insert into keel.template_version (id, tenant_id, template_id, version, created_by, source_hash)
-values ('$tvId', '$TENANT', '$templateId', 1, '$ADMIN', sha256('ce'::bytea));
+insert into keel.template (id, tenant_id, code, name, category, frequency, created_by)
+values ('$templateId', '$TENANT', 'ce-round-$runTag', 'Console Round', 'Operations', 'HOURLY', '$ADMIN');
+
+insert into keel.template_version (id, tenant_id, template_id, version, created_by, source_hash,
+                                   schedule_pattern_code)
+values ('$tvId', '$TENANT', '$templateId', 1, '$ADMIN', sha256('ce'::bytea), '3x8/hourly');
 insert into keel.section (id, tenant_id, template_version_id, ordinal, code, title)
 values ('$sectionId', '$TENANT', '$tvId', 1, 'main', 'General');
 insert into keel.template_parameter (id, tenant_id, section_id, parameter_def_id, ordinal)
@@ -218,6 +220,9 @@ update keel.template_version set status='IN_REVIEW' where id='$tvId';
 update keel.template_version set status='APPROVED', approved_by='$APPROVER', approved_at=now()
  where id='$tvId';
 select keel.publish_template_version('$tvId'::uuid, '$APPROVER'::uuid, '2026-01-01T00:00:00Z');
+insert into keel.template_assignment
+  (tenant_id, template_id, asset_id, user_id, assigned_by)
+values ('$TENANT', '$templateId', '$assetId', '$operatorId', '$operatorId');
 commit;
 "@
     $out = $seed | & psql -h $env:PGHOST -p $env:PGPORT -U keel_app -d $env:PGDATABASE `
@@ -261,6 +266,7 @@ commit;
     } else { Fail "expected a refusal page, got $($r.Status)" }
 
     Step '5. the operator signs in and records a round'
+
     $op = New-Client
     $r = Submit $op "$baseUrl/login" "$baseUrl/login" @{ username = "op.$runTag"; password = $pw; next = '/' }
     if ($r.Status -ne 302) { Fail "sign-in failed ($($r.Status))"; return }
@@ -347,6 +353,14 @@ commit;
     $r = Submit $sup "$baseUrl/login" "$baseUrl/login" @{ username = "sup.$runTag"; password = $pw; next = '/' }
     if ($r.Status -ne 302) { Fail 'supervisor sign-in failed'; return }
 
+    # The supervisor holds capture permission but is deliberately not assigned
+    # this checklist. Permission says they MAY enter data; assignment says what
+    # work belongs to them.
+    $unassignedCapture = Get-Page $sup "$baseUrl/capture"
+    if ($unassignedCapture.Body -match 'No checklists are assigned to you yet') {
+        Pass 'unassigned people are not shown unexplained checklist choices'
+    } else { Fail 'an unassigned person can see checklist data entry choices' }
+
     $r = Submit $sup "$baseUrl$entryUrl" "$baseUrl$entryUrl`?handler=Sign" @{
         id = $entryId; meaning = 'VERIFY'; password = $pw
     }
@@ -416,11 +430,27 @@ commit;
         Pass 'the launcher lets you choose equipment and round before running'
     } else { Fail 'the reports launcher offers no scope selection' }
 
-    Step '13. the summary report counts it'
+    Step '12d. template submenus take an operator to the right work'
+    $captureNav = Get-Page $op "$baseUrl/"
+    $reportNav = Get-Page $sup "$baseUrl/"
+    if ($captureNav.Body -match [regex]::Escape("/capture?asset=$assetId&template=$tvId") -and
+        $reportNav.Body -match [regex]::Escape("/reports?template=$templateId") -and
+        $captureNav.Body -match 'Hourly') {
+        Pass 'data entry and reports are grouped into template submenus by frequency'
+    } else { Fail 'the template navigation is missing or not grouped by frequency' }
+
+    Step '13. the detailed operations report traces it'
     $r = Get-Page $sup "$baseUrl/reports/summary?from=$from&to=$to"
-    if ($r.Body -match "CE-BLR-$runTag") {
-        Pass 'the asset appears in the operations summary'
-    } else { Fail 'the summary does not include the asset' }
+    if ($r.Body -match "CE-BLR-$runTag" -and $r.Body -match 'Template performance' -and
+        $r.Body -match 'Parameter analysis' -and $r.Body -match [regex]::Escape($entryId)) {
+        Pass 'the operations report links the asset to template, parameter and record detail'
+    } else { Fail 'the detailed operations report is missing traceable detail' }
+
+    $summaryCsv = Get-Page $sup "$baseUrl/reports/summary?from=$from&to=$to&format=csv"
+    if ($summaryCsv.Body -match 'record_id,asset,asset_name,template' -and
+        $summaryCsv.Body -match [regex]::Escape($entryId)) {
+        Pass 'the detailed report CSV carries traceable record detail'
+    } else { Fail 'the detailed report CSV is missing record detail' }
 
     Step '14. the dashboard shows what needs attention'
     $r = Get-Page $sup "$baseUrl/"

@@ -4,7 +4,7 @@
     ViewData["Title"] = Model.TemplateName + " — Keel";
     ViewData["Crumbs"] = new (string, string?)[]
     {
-        ("Setup", "/setup"), ("Rounds", "/setup/templates"), (Model.TemplateName, null),
+        ("Setup", "/setup"), ("Checklists", "/setup/templates"), (Model.TemplateName, null),
     };
 
     string StatusChip(string s) => s switch
@@ -67,7 +67,7 @@
         <input type="hidden" name="id" value="@Model.TemplateId" />
         <div class="row">
           <div class="field" style="margin:0">
-            <label for="reason">Why are you changing this round?</label>
+            <label for="reason">Why are you changing this checklist?</label>
             <input id="reason" name="reason" type="text" required
                    placeholder="Tighten the O2 action limit after the January review — CR-2214" />
           </div>
@@ -86,7 +86,7 @@
 
 @if (Model.VersionId is null)
 {
-  <div class="panel"><p class="empty">This round has no versions yet.</p></div>
+  <div class="panel"><p class="empty">This checklist has no versions yet.</p></div>
   return;
 }
 

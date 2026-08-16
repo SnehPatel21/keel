@@ -44,12 +44,12 @@
         </select>
       </div>
       <div>
-        <label for="bp">Round</label>
+        <label for="bp">Checklist</label>
         <select id="bp" name="template">
-          <option value="">All rounds</option>
+          <option value="">All checklists</option>
           @foreach (var t in Model.Templates)
           {
-            <option value="@t.Id">@t.Name</option>
+            <option value="@t.Id" selected="@(Model.TemplateId == t.Id)">@t.Name</option>
           }
         </select>
       </div>
@@ -97,12 +97,12 @@
         </select>
       </div>
       <div>
-        <label for="sp">Round</label>
+        <label for="sp">Checklist</label>
         <select id="sp" name="template">
-          <option value="">All rounds</option>
+          <option value="">All checklists</option>
           @foreach (var t in Model.Templates)
           {
-            <option value="@t.Id">@t.Name</option>
+            <option value="@t.Id" selected="@(Model.TemplateId == t.Id)">@t.Name</option>
           }
         </select>
       </div>
@@ -134,6 +134,6 @@
     the part that wins the room.
   </p>
   <p class="hint" style="margin:0 0 10px">Produced from the command line:</p>
-  <pre class="mono" style="background:var(--surface-2);border:1px solid var(--rule-soft);padding:12px 14px;border-radius:6px;overflow-x:auto;margin:0">keel export --tenant &lt;id&gt; --from 2026-01-01 --to 2027-01-01 --out bundle.zip --key private.pem
+  <pre class="mono" style="backgchecklist:var(--surface-2);border:1px solid var(--rule-soft);padding:12px 14px;border-radius:6px;overflow-x:auto;margin:0">keel export --tenant &lt;id&gt; --from 2026-01-01 --to 2027-01-01 --out bundle.zip --key private.pem
 keel verify-bundle --bundle bundle.zip --pubkey public.pem</pre>
 </div>

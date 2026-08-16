@@ -19,11 +19,13 @@ public class IndexModel : ConsolePageModel
 
     public string From { get; private set; } = "";
     public string To { get; private set; } = "";
+    public Guid? TemplateId { get; private set; }
     public List<Choice> Assets { get; } = [];
     public List<Choice> Templates { get; } = [];
 
-    public async Task OnGetAsync()
+    public async Task OnGetAsync(Guid? template)
     {
+        TemplateId = template;
         // A week back to today. Long enough to have something in it, short
         // enough that the first run of any report is fast.
         From = DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd");

@@ -1,0 +1,21 @@
+@page "/setup/assignments"
+@model Keel.Api.Pages.Setup.AssignmentsModel
+@{
+  ViewData["Title"] = "Checklist assignments - Keel";
+  ViewData["Crumbs"] = new (string, string?)[] { ("Setup", "/setup"), ("Assignments", null) };
+}
+<div class="pagehead"><div><h1>Checklist assignments</h1><p class="subtitle">Choose exactly who completes which checklist on which equipment.</p></div></div>
+<div class="panel">
+  <p class="secttl">Assign a checklist</p>
+  <form method="post" asp-page-handler="Create"><div class="row">
+    <div><label for="person">Person</label><select id="person" name="person" required><option value="">Choose...</option>@foreach (var x in Model.People) { <option value="@x.Id">@x.Label</option> }</select></div>
+    <div><label for="checklist">Checklist</label><select id="checklist" name="checklist" required><option value="">Choose...</option>@foreach (var x in Model.Checklists) { <option value="@x.Id">@x.Label</option> }</select></div>
+    <div><label for="equipment">Equipment</label><select id="equipment" name="equipment" required><option value="">Choose...</option>@foreach (var x in Model.Equipment) { <option value="@x.Id">@x.Label</option> }</select></div>
+    <div class="shrink"><button type="submit">Assign</button></div>
+  </div></form>
+  <p class="hint">Assignments decide what appears under <strong>Complete checklist</strong>. A person cannot submit a checklist for equipment they are not assigned.</p>
+</div>
+<div class="panel flush"><div class="tablewrap"><table><thead><tr><th>Person</th><th>Checklist</th><th>Frequency</th><th>Equipment</th><th>Assigned</th><th></th></tr></thead><tbody>
+@foreach (var x in Model.Rows) { <tr><td>@x.Person</td><td>@x.Checklist</td><td>@x.Frequency.ToLowerInvariant()</td><td>@x.Equipment</td><td class="mono small">@x.AssignedAt.ToString("dd MMM yyyy")</td><td><form method="post" asp-page-handler="Revoke"><input type="hidden" name="id" value="@x.Id" /><button class="linkbtn" type="submit">Remove</button></form></td></tr> }
+@if (Model.Rows.Count == 0) { <tr><td colspan="6" class="empty">No checklist assignments yet.</td></tr> }
+</tbody></table></div></div>

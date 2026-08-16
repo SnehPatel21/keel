@@ -10,7 +10,7 @@
 
 <div class="pagehead">
   <div>
-    <h1>Parameters and limits</h1>
+    <h1>Fields and limits</h1>
     <p class="subtitle">Everything the plant records, and what counts as normal.</p>
   </div>
   <div class="actions">
@@ -54,7 +54,7 @@
         <td class="num mono small">@Range(p.ActionLo, p.ActionHi)</td>
         <td class="num mono small">@Range(p.Lsl, p.Usl)</td>
         <td class="tight muted small">
-          @(p.UsedBy == 0 ? "not used yet" : $"{p.UsedBy} round{(p.UsedBy == 1 ? "" : "s")}")
+          @(p.UsedBy == 0 ? "not used yet" : $"{p.UsedBy} checklist{(p.UsedBy == 1 ? "" : "s")}")
         </td>
         <td class="tight">
           @if (p.Critical) { <span class="chip spec">critical</span> }

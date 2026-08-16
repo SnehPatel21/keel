@@ -1,16 +1,16 @@
 @page
 @model CaptureModel
 @{
-    ViewData["Title"] = "Record a reading — Keel";
-    ViewData["Crumbs"] = new (string, string?)[] { ("Operations", null), ("Record a reading", null) };
+    ViewData["Title"] = "Complete checklist — Keel";
+    ViewData["Crumbs"] = new (string, string?)[] { ("Operations", null), ("Complete checklist", null) };
 }
 
 <div class="pagehead">
   <div>
-    <h1>Record a reading</h1>
+    <h1>Complete checklist</h1>
     <p class="subtitle">
-      Pick the equipment and the round. The form below is the version of that
-      round in force right now — not a copy of it.
+      Choose equipment first, then choose one of your assigned checklists.
+
     </p>
   </div>
 </div>
@@ -20,7 +20,7 @@
     <div class="row">
       <div>
         <label for="asset">Equipment</label>
-        <select id="asset" name="asset" required>
+        <select id="asset" name="asset" required onchange="this.form.submit()">
           <option value="">Choose…</option>
           @foreach (var a in Model.Assets)
           {
@@ -29,19 +29,20 @@
         </select>
       </div>
       <div>
-        <label for="template">Round</label>
+        <label for="template">Checklist</label>
         <select id="template" name="template" required onchange="this.form.submit()">
           <option value="">Choose…</option>
           @foreach (var t in Model.Templates)
           {
-            <option value="@t.VersionId" selected="@(Model.SelectedTemplate == t.VersionId)">@t.Name (v@(t.Version))</option>
+            <option value="@t.VersionId" selected="@(Model.SelectedTemplate == t.VersionId)">@t.Name - @t.Frequency.ToLowerInvariant() (v@(t.Version))</option>
           }
         </select>
       </div>
-      <div>
-        <label for="observed">Time observed</label>
+      <details>
+        <summary>Change observed time (defaults to now)</summary>
+        <label for="observed">Observed at</label>
         <input id="observed" name="observed" type="datetime-local" value="@Model.ObservedAt" required />
-      </div>
+      </details>
       <div class="shrink">
         <button class="ghost" type="submit">Open the form</button>
       </div>
@@ -68,10 +69,10 @@
     }
 
     <div class="row">
-      <div class="shrink"><button type="submit">Save the round</button></div>
+      <div class="shrink"><button type="submit">Save checklist</button></div>
       <div>
         <p class="hint" style="margin:0">
-          Saving records it. Nothing is signed until somebody signs it, and the
+          Saving records this checklist. Nothing is signed until somebody signs it, and the
           limits are checked by the database as it goes in.
         </p>
       </div>
@@ -120,9 +121,10 @@
   });
   </script>
 }
+else if (Model.Assets.Count == 0) { <div class="panel"><p class="empty">No checklists are assigned to you yet. Ask an administrator to create an assignment in Setup.</p></div> }
 else if (Model.SelectedTemplate is not null)
 {
   <div class="panel">
-    <p class="empty">That round has no parameters set up yet.</p>
+    <p class="empty">That checklist has no fields set up yet.</p>
   </div>
 }
