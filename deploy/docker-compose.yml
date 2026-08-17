@@ -32,7 +32,9 @@ services:
       POSTGRES_INITDB_ARGS: "--locale-provider=icu --icu-locale=en-001 --encoding=UTF8"
       TZ: UTC
     volumes:
-      - keel-db:/var/lib/postgresql/data
+      # PostgreSQL 18 stores data in a version-specific subdirectory here.
+      # Mounting the legacy /data path prevents the image from starting.
+      - keel-db:/var/lib/postgresql
     networks: [keel-internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${KEEL_DB_SUPERUSER:-keel_owner} -d ${KEEL_DB_NAME:-keel}"]
